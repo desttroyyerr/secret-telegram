@@ -1,0 +1,27 @@
+import {SVG_NS} from '@helpers/dom/namespaces';
+
+export default function generateVerifiedIcon() {
+  const span = document.createElement('span');
+  span.classList.add('verified-icon');
+
+  const size = 26;
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttributeNS(null, 'viewBox', `0 0 ${size} ${size}`);
+  svg.setAttributeNS(null, 'width', `${size}`);
+  svg.setAttributeNS(null, 'height', `${size}`);
+  svg.classList.add('verified-icon-svg');
+
+  const use = document.createElementNS(SVG_NS, 'use');
+  use.setAttributeNS(null, 'href', '#verified-icon-background');
+  use.classList.add('verified-icon-background');
+
+  const use2 = document.createElementNS(SVG_NS, 'use');
+  use2.setAttributeNS(null, 'href', '#verified-icon-check');
+  use2.classList.add('verified-icon-check');
+
+  svg.append(use2, use);
+
+  span.append(svg);
+
+  return span;
+}

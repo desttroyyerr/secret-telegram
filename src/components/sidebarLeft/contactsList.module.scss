@@ -1,0 +1,17 @@
+.item,
+.section {
+  top: 0;
+}
+
+.reordering .item {
+  --background: var(--surface-color);
+}
+
+.lifted {
+  z-index: 1;
+}
+
+.section {
+  height: 2.5rem;
+  pointer-events: none;
+}

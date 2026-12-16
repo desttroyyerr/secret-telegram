@@ -1,0 +1,20 @@
+@use "../../scss/mixins" as *;
+
+.Pill {
+  height: 1.5rem;
+  line-height: 1.5rem;
+  border-radius: 1rem;
+  padding: 0 .5rem;
+  background-color: rgba(0, 0, 0, .2);
+  color: #fff;
+  font-size: var(--font-size-14);
+  font-weight: var(--font-weight-bold);
+  cursor: pointer;
+  text-shadow: none;
+
+  @include text-overflow(true);
+
+  @include hover-global() {
+    background-color: rgba(0, 0, 0, .35);
+  }
+}

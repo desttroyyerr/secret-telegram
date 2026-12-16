@@ -1,0 +1,17 @@
+.part,
+.piece,
+.tail,
+.clip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+
+.piece {
+  background-color: currentColor;
+}
+
+.clip {
+  overflow: hidden;
+}

@@ -1,0 +1,54 @@
+@use "../shared" as *;
+
+// A text link's plate (helpers/dom/linkPress.ts): the link's own box stays as it is (padding there would re-wrap a balanced
+// caption under the finger); the plate, mounted only while anything draws on it, is laid over it and cut around each line.
+.has-link-plate {
+  position: relative;
+  border-radius: $link-plate-radius;
+}
+
+.link-plate {
+  --ripple-color: var(--link-plate-color, #{$link-plate-color});
+  padding: .0625em $link-plate-bleed;
+  border-radius: inherit;
+  box-sizing: border-box;
+  inset: auto;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  user-select: none;
+
+  &:before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-color: var(--ripple-color);
+    opacity: 0;
+
+    @include animation-level(1) {
+      // Keep this fade in sync with FADE_OUT_DURATION in linkPress.ts, which removes the plate.
+      transition: opacity .15s;
+    }
+  }
+
+  &.is-lit:before {
+    opacity: .5;
+
+    @include animation-level(1) {
+      transition-duration: .2s;
+    }
+  }
+
+  &.is-pressed:before {
+    opacity: 1;
+  }
+}
+
+// the wave in the plate's colour whatever the link sits in (`.primary`, a poll and others colour every `.c-ripple__circle`)
+.c-ripple.link-plate > .c-ripple__circle {
+  background-color: var(--ripple-color);
+}
+
+.is-link-hovered:not(.peer-title, :disabled, [aria-disabled='true']) {
+  text-decoration: underline;
+}

@@ -1,0 +1,341 @@
+/*
+ * Copyright (C) 2019-2021 Artem Kolnogorov and unknown creator of the script taken from http://useless.altervista.org/gradient.html
+ */
+
+import {animateSingle, cancelAnimationByKey} from '@helpers/animation';
+import {hexToRgb} from '@helpers/color';
+import {easeOutQuadApply} from '@helpers/easing/easeOutQuad';
+import {getGradientPixels, GRADIENT_PHASES, GRADIENT_POSITIONS, GRADIENT_SIZE, GradientPoint} from '@helpers/freeformGradient';
+import onCanvasRestored from '@helpers/canvas/onCanvasRestored';
+
+const WIDTH = GRADIENT_SIZE;
+const HEIGHT = WIDTH;
+
+type Point = GradientPoint;
+
+export default class ChatBackgroundGradientRenderer {
+  private readonly _width = WIDTH;
+  private readonly _height = HEIGHT;
+  private _phase: number;
+  private _tail: number;
+  private readonly _tails = 90;
+  private _frames: ImageData[];
+  private _colors: {r: number, g: number, b: number}[];
+  private readonly _curve = [
+    0, 0.25, 0.50, 0.75, 1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+    13, 14, 15, 16, 17, 18, 18.3, 18.6, 18.9, 19.2, 19.5, 19.8, 20.1, 20.4, 20.7,
+    21.0, 21.3, 21.6, 21.9, 22.2, 22.5, 22.8, 23.1, 23.4, 23.7, 24.0, 24.3, 24.6,
+    24.9, 25.2, 25.5, 25.8, 26.1, 26.3, 26.4, 26.5, 26.6, 26.7, 26.8, 26.9, 27
+  ];
+  private readonly _incrementalCurve: number[];
+  private readonly _positions = GRADIENT_POSITIONS;
+  private readonly _phases = GRADIENT_PHASES;
+
+  private _canvas: HTMLCanvasElement;
+  private _ctx: CanvasRenderingContext2D;
+  private _hc: HTMLCanvasElement;
+  private _hctx: CanvasRenderingContext2D;
+  private _mirrors = new Set<CanvasRenderingContext2D>();
+  private _stopRestoring: () => void;
+
+  private _animatingToNextPosition: boolean;
+  private _nextPositionTail: number;
+  private _nextPositionTails: number;
+  private _nextPositionLeft: number;
+
+  constructor() {
+    const diff = this._tails / this._curve[this._curve.length - 1];
+
+    for(let i = 0, length = this._curve.length; i < length; ++i) {
+      this._curve[i] = this._curve[i] * diff;
+    }
+
+    this._incrementalCurve = this._curve.map((v, i, arr) => {
+      return v - (arr[i - 1] ?? 0);
+    });
+  }
+
+  private hexToRgb(hex: string) {
+    const result = hexToRgb(hex);
+    return {r: result[0], g: result[1], b: result[2]};
+  }
+
+  private getPositions(shift: number) {
+    const positions = this._positions.slice();
+    positions.push(...positions.splice(0, shift));
+
+    const result: typeof positions = [];
+    for(let i = 0; i < positions.length; i += 2) {
+      result.push(positions[i]);
+    }
+    return result;
+  }
+
+  private getNextPositions(phase: number, curveMax: number, curve: number[]) {
+    const pos = this.getPositions(phase);
+    if(!curve[0] && curve.length === 1) {
+      return [pos];
+    }
+
+    const nextPos = this.getPositions(++phase % this._phases);
+    const distances = nextPos.map((nextPos, idx) => {
+      return {
+        x: (nextPos.x - pos[idx].x) / curveMax,
+        y: (nextPos.y - pos[idx].y) / curveMax
+      };
+    });
+
+    const positions = curve.map((value) => {
+      return distances.map((distance, idx) => {
+        return {
+          x: pos[idx].x + distance.x * value,
+          y: pos[idx].y + distance.y * value
+        };
+      });
+    });
+
+    return positions;
+  }
+
+  private curPosition(phase: number, tail: number) {
+    const positions = this.getNextPositions(phase, this._tails, [tail]);
+    return positions[0];
+  }
+
+  private changeTail(diff: number) {
+    this._tail += diff;
+
+    while(this._tail >= this._tails) {
+      this._tail -= this._tails;
+      if(++this._phase >= this._phases) {
+        this._phase -= this._phases;
+      }
+    }
+
+    while(this._tail < 0) {
+      this._tail += this._tails;
+      if(--this._phase < 0) {
+        this._phase += this._phases;
+      }
+    }
+  }
+
+  private changeTailAndDraw(diff: number) {
+    this.changeTail(diff);
+    const curPos = this.curPosition(this._phase, this._tail);
+    this.drawGradient(curPos);
+  }
+
+  private drawNextPositionAnimated = (getProgress?: () => number) => {
+    let done: boolean, id: ImageData;
+    if(getProgress) {
+      const value = getProgress();
+      done = value >= 1;
+      const transitionValue = easeOutQuadApply(value, 1);
+      const nextPositionTail = this._nextPositionTail ?? 0;
+      const tail = this._nextPositionTail = this._nextPositionTails * transitionValue;
+      const diff = tail - nextPositionTail;
+      if(diff) {
+        this._nextPositionLeft -= diff;
+        this.changeTailAndDraw(-diff);
+      }
+    } else {
+      const frames = this._frames;
+      id = frames.shift();
+      done = !frames.length;
+    }
+
+    if(id) {
+      this.drawImageData(id);
+    }
+
+    if(done) {
+      this._nextPositionLeft = undefined;
+      this._nextPositionTails = undefined;
+      this._nextPositionTail = undefined;
+      this._animatingToNextPosition = undefined;
+    }
+
+    return !done;
+  };
+
+  private getGradientImageData(positions: Point[], phase = this._phase, progress = 1 - this._tail / this._tails) {
+    const id = this._hctx.createImageData(this._width, this._height);
+    getGradientPixels(this._colors, phase, progress, this._width, this._height, id.data);
+    return id;
+  }
+
+  private drawImageData(id: ImageData) {
+    this._hctx.putImageData(id, 0, 0);
+    this._ctx.drawImage(this._hc, 0, 0, this._width, this._height);
+    for(const ctx of this._mirrors) {
+      ctx.drawImage(this._hc, 0, 0, this._width, this._height);
+    }
+  }
+
+  private drawGradient(positions: Point[]) {
+    this.drawImageData(this.getGradientImageData(positions));
+  }
+
+  public init(el: HTMLCanvasElement) {
+    this._frames = [];
+    this._phase = 0;
+    this._tail = 0;
+
+    const colors = el.getAttribute('data-colors').split(',');
+    this._colors = colors.map((color) => {
+      return this.hexToRgb(color);
+    });
+
+    if(!this._hc) {
+      this._hc = document.createElement('canvas');
+      this._hc.width = this._width;
+      this._hc.height = this._height;
+      this._hctx = this._hc.getContext('2d', {alpha: false});
+    }
+
+    this._canvas = el;
+    this._ctx = this._canvas.getContext('2d', {alpha: false});
+    this._stopRestoring?.();
+    // * drawn once and kept: a lost GPU leaves it black
+    this._stopRestoring = onCanvasRestored([el, this._hc], this.redraw);
+    this.update();
+  }
+
+  private redraw = () => {
+    if(!this._animatingToNextPosition) {
+      this.update();
+    }
+  };
+
+  private update() {
+    if(this._colors.length < 2) {
+      const color = this._colors[0];
+      const fill = `rgb(${color.r}, ${color.g}, ${color.b})`;
+      this._ctx.fillStyle = fill;
+      this._ctx.fillRect(0, 0, this._width, this._height);
+      for(const ctx of this._mirrors) {
+        ctx.fillStyle = fill;
+        ctx.fillRect(0, 0, this._width, this._height);
+      }
+      return;
+    }
+
+    const position = this.curPosition(this._phase, this._tail);
+    this.drawGradient(position);
+  }
+
+  /** The mirror canvas is resized to the gradient's 50×50 — host CSS stretches it. */
+  public attachMirror(canvas: HTMLCanvasElement): () => void {
+    canvas.width = this._width;
+    canvas.height = this._height;
+    const ctx = canvas.getContext('2d', {alpha: false});
+    this._mirrors.add(ctx);
+    const stopRestoring = onCanvasRestored([canvas, this._hc], this.redraw);
+
+    if(this._colors?.length >= 2 && this._hc) {
+      ctx.drawImage(this._hc, 0, 0, this._width, this._height);
+    } else if(this._colors?.length) {
+      const color = this._colors[0];
+      ctx.fillStyle = `rgb(${color.r}, ${color.g}, ${color.b})`;
+      ctx.fillRect(0, 0, this._width, this._height);
+    }
+
+    return () => {
+      this._mirrors.delete(ctx);
+      stopRestoring();
+    };
+  }
+
+  public toNextPosition(getProgress?: () => number) {
+    if(this._colors.length < 2) {
+      return;
+    }
+
+    if(getProgress) {
+      this._nextPositionLeft = this._tails + (this._nextPositionLeft ?? 0);
+      this._nextPositionTails = this._nextPositionLeft;
+      this._nextPositionTail = undefined;
+      this._animatingToNextPosition = true;
+      animateSingle(this.drawNextPositionAnimated.bind(this, getProgress), this);
+      return;
+    }
+
+    const tail = this._tail;
+    const tails = this._tails;
+
+    let nextPhaseOnIdx: number;
+
+    const curve: number[] = [];
+    for(let i = 0, length = this._incrementalCurve.length; i < length; ++i) {
+      const inc = this._incrementalCurve[i];
+      let value = (curve[i - 1] ?? tail) + inc;
+
+      if(+value.toFixed(2) > tails && nextPhaseOnIdx === undefined) {
+        nextPhaseOnIdx = i;
+        value %= tails;
+      }
+
+      curve.push(value);
+    }
+
+    const currentPhaseCurve = curve.slice(0, nextPhaseOnIdx);
+    const nextPhaseCurve = nextPhaseOnIdx !== undefined ? curve.slice(nextPhaseOnIdx) : [];
+
+    [currentPhaseCurve, nextPhaseCurve].forEach((curve, idx, curves) => {
+      const last = curve[curve.length - 1];
+      if(last !== undefined && last > tails) {
+        curve[curve.length - 1] = +last.toFixed(2);
+      }
+
+      this._tail = last ?? 0;
+
+      if(!curve.length) {
+        return;
+      }
+
+      const positions = this.getNextPositions(this._phase, tails, curve);
+      if(idx !== (curves.length - 1)) {
+        if(++this._phase >= this._phases) {
+          this._phase -= this._phases;
+        }
+      }
+
+      const ids = positions.map((pos) => {
+        return this.getGradientImageData(pos);
+      });
+
+      this._frames.push(...ids);
+    });
+
+    this._animatingToNextPosition = true;
+    animateSingle(this.drawNextPositionAnimated, this);
+  }
+
+  public cleanup() {
+    // * a move whose progress stopped short of the end (its owner gone) would draw nothing in every
+    // * frame for good
+    cancelAnimationByKey(this);
+    this._stopRestoring?.();
+    this._stopRestoring = undefined;
+  }
+
+  public static createCanvas(colors?: string) {
+    const canvas = document.createElement('canvas');
+    canvas.width = WIDTH;
+    canvas.height = HEIGHT;
+    if(colors !== undefined) {
+      canvas.dataset.colors = colors;
+    }
+
+    return canvas;
+  }
+
+  public static create(colors?: string) {
+    const canvas = this.createCanvas(colors);
+    const gradientRenderer = new ChatBackgroundGradientRenderer();
+    gradientRenderer.init(canvas);
+
+    return {gradientRenderer, canvas};
+  }
+}

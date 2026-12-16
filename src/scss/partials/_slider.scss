@@ -1,0 +1,208 @@
+@use "../shared" as *;
+
+.menu-horizontal {
+  &-scrollable {
+    --scrollable-size: #{$menu-height};
+    height: var(--scrollable-size);
+    margin: 0 var(--section-padding-inline);
+    border-radius: $border-radius-big;
+    overflow: hidden;
+    box-shadow: var(--section-box-shadow);
+    background-color: var(--surface-color);
+
+    .scrollable-x {
+      display: flex;
+      position: relative;
+    }
+
+    &.is-between-sections {
+      margin-bottom: var(--section-padding-bottom);
+    }
+  }
+
+  &-div {
+    --size: var(--scrollable-size, #{$menu-height});
+    --padding-horizontal: 0px;
+    width: 100%;
+    height: var(--size);
+    display: flex;
+    justify-content: space-around;
+    flex-direction: row;
+    position: relative;
+    z-index: 2;
+    padding: .25rem 0;
+    color: var(--secondary-text-color);
+    background-color: var(--surface-color);
+
+    .menu-horizontal-scrollable & {
+      width: auto;
+      flex: 1 1 auto;
+    }
+
+    &-item {
+      height: 100%;
+      padding: 0 1rem;
+      cursor: pointer;
+      text-align: center;
+      flex: 1 1 auto;
+      font-size: 1rem;
+      font-weight: var(--font-weight-bold);
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      line-height: var(--line-height);
+      border-radius: 1.25rem;
+      margin: 0 .25rem;
+      min-width: 1px;
+
+      @include animation-level(1) {
+        transition: background-color var(--tabs-transition) !important;
+      }
+
+      @include hover-background-effect();
+
+      &.menu-open {
+        background-color: var(--light-secondary-text-color);
+      }
+
+      .c-ripple {
+        display: none;
+      }
+
+      &.active {
+        color: var(--primary-color);
+
+        .menu-horizontal-div-item-background {
+          opacity: 1;
+        }
+
+        .c-ripple__circle {
+          background-color: var(--light-primary-color);
+        }
+
+        .badge {
+          background-color: var(--primary-color);
+        }
+      }
+
+      &-span {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        overflow: visible;
+        pointer-events: none;
+        white-space: nowrap;
+        z-index: 2;
+
+        .text-super {
+          flex: 0 0 auto;
+        }
+
+        .emoji-image {
+          vertical-align: sub;
+        }
+      }
+
+      &-background {
+        position: absolute;
+        left: 0;
+        opacity: 0;
+        background-color: var(--light-filled-primary-color);
+        height: 100%;
+        width: 100%;
+        border-radius: inherit;
+        pointer-events: none;
+        box-sizing: content-box;
+        transform-origin: left;
+        z-index: 1;
+
+        &.animate {
+          transition: transform var(--tabs-transition), width var(--tabs-transition);
+        }
+      }
+
+      .badge {
+        margin-inline-start: 5px;
+      }
+    }
+  }
+
+  &-gradient {
+    --alpha: 1;
+    --gradient-color-rgb: var(--background-color-rgb);
+    --gradient-color: rgba(var(--gradient-color-rgb), var(--alpha));
+    height: 80px;
+    background: linear-gradient(180deg, var(--gradient-color), transparent 100%);
+    position: absolute;
+    width: 100%;
+
+    .night & {
+      --alpha: 0.7;
+    }
+
+    &-container {
+      z-index: 2;
+      position: relative;
+    }
+
+    &-smaller {
+      height: 64px;
+    }
+
+    &-color {
+      &-surface {
+        --gradient-color-rgb: var(--surface-color-rgb);
+      }
+
+      &-background {
+        --gradient-color-rgb: var(--background-color-rgb);
+      }
+    }
+  }
+}
+
+.tabs-container {
+  min-width: 100%;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 100%;
+  grid-template-rows: 100%;
+
+  .tabs-tab {
+    display: none;
+    flex-direction: column;
+    grid-row-start: 1;
+    grid-column-start: 1;
+
+    body.animation-level-0 & {
+      transition: none !important;
+    }
+
+    &.active {
+      display: flex;
+    }
+  }
+
+  &[data-animation="tabs"] .tabs-tab {
+    transition: transform var(--tabs-transition);
+  }
+
+  &[data-animation="premiumTabs"] .tabs-tab {
+    transition: transform var(--tabs-transition);
+  }
+
+  &[data-animation="navigation"] {
+    &.animating {
+      .tabs-tab {
+        transition: transform var(--transition-standard-in), filter var(--transition-standard-in);
+      }
+
+      &.backwards {
+        .tabs-tab {
+          transition: transform var(--transition-standard-out), filter var(--transition-standard-out);
+        }
+      }
+    }
+  }
+}

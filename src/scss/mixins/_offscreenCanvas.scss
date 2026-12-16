@@ -1,0 +1,13 @@
+// Placed by its physical top left corner, as the rects drawn on it are: in flow it is an inline box wider than its
+// line, which a right-to-left line puts out on the left. Never stretched over a box that changed before the worker drew.
+@mixin offscreen-canvas-committed-size {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: auto;
+  height: auto;
+  right: auto;
+  bottom: auto;
+  transform-origin: 0 0;
+  transform: scale(calc(1 / var(--dpr)));
+}

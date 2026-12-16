@@ -1,0 +1,61 @@
+@use "../shared" as *;
+
+/*
+ * The profile scope (`.profile-container`, added by `renderPeerProfile`) sits on the settings layer rather than the tab, so its
+ * header rules (transparent bar, white icons, clicks passed to the avatar gradient) never reach this layer's `.sidebar-header`.
+ */
+
+.settings-container > .settings-layer {
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-search-layer {
+  background-color: var(--background-color);
+
+  > .sidebar-header {
+    background-color: var(--surface-color);
+  }
+
+  .input-search {
+    flex: 1;
+    margin-inline-start: .5rem;
+  }
+
+  .scrollable {
+    padding-top: var(--section-padding-bottom);
+  }
+
+  .row-subtitle {
+    @include text-overflow();
+  }
+}
+
+.is-settings-highlighted {
+  --settings-highlight-color: rgba(var(--primary-color-rgb), .16);
+  animation: settings-highlight 1.6s ease-in-out;
+
+  @include animation-level(0) {
+    animation: none;
+  }
+}
+
+.btn-menu-item.is-settings-highlighted {
+  --settings-highlight-color: var(--light-secondary-text-color);
+
+  &.danger {
+    --settings-highlight-color: var(--light-danger-color);
+  }
+}
+
+@keyframes settings-highlight {
+  0%,
+  100% {
+    background-color: transparent;
+  }
+
+  15%,
+  70% {
+    background-color: var(--settings-highlight-color);
+  }
+}

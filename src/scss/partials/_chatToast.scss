@@ -1,0 +1,58 @@
+@use "sass:string";
+@use "../shared" as *;
+
+.chat-toast {
+  top: var(--chat-padding-top);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: max-content;
+  max-width: string.unquote("min(calc(100% - 1rem), 400px)");
+
+  .tooltip-notch {
+    display: none;
+  }
+
+  a {
+    text-decoration: underline;
+  }
+
+  &.tooltip {
+    // absolute (not the .tooltip default of fixed): anchors to #column-center like .topbar, so the gap is the same at every breakpoint
+    position: absolute;
+    transform: translate(-50%, 0);
+  }
+
+  &--fade.tooltip {
+    &.mounted {
+      transform: translate(-50%, -1rem);
+
+      @include animation-level-below(2) {
+        transform: translate(-50%, 0);
+      }
+    }
+
+    &.is-visible.forwards {
+      transform: translate(-50%, 0);
+    }
+  }
+
+  // z-index 1 = the layer of .bubbles: the toast paints above the messages (later sibling) and below the topbar (z-index 2),
+  // and starts behind the topbar/plates
+  &--slide.tooltip {
+    z-index: 1;
+
+    &.mounted {
+      transform: translate(-50%, calc(-100% - 10px));
+    }
+
+    &.is-visible.forwards {
+      transform: translate(-50%, 0);
+    }
+
+    .tooltip-part {
+      opacity: 1;
+    }
+  }
+}

@@ -1,0 +1,16 @@
+.row {
+  padding-inline-end: 5.75rem;
+}
+
+.modes {
+  position: absolute;
+  inset-inline-end: .5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  gap: .25rem;
+}
+
+.picked {
+  color: var(--primary-color);
+}

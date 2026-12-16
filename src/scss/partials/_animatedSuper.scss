@@ -1,0 +1,69 @@
+@use "../shared" as *;
+
+.animated-super {
+  &-row {
+    --translateY: 100%;
+    position: absolute;
+    inset: 0;
+    transition: transform var(--pm-transition), opacity var(--pm-transition);
+
+    @include animation-level-below(2) {
+      transform: none !important;
+    }
+
+    body.animation-level-0 & {
+      transition: none;
+    }
+
+    &.is-hiding {
+      opacity: 0;
+
+      &.from-top {
+        transform: translate3d(0, calc(var(--translateY) * -1), 0);
+      }
+
+      &.from-bottom {
+        transform: translate3d(0, var(--translateY), 0);
+      }
+    }
+  }
+}
+
+// Clipped by `clip-path` rather than `overflow: hidden`, which would move the baseline of an inline box; its padding
+// on the sides, round, so the characters roll within the pill and not over a border the badge wears.
+.is-rolling > .animated-counter {
+  vertical-align: top;
+  clip-path: inset(0 calc(var(--padding, 0px) * -1) round 999px);
+}
+
+.animated-counter {
+  display: inline-flex;
+  // one box per digit: in a right-to-left line a flex row would reverse them
+  direction: ltr;
+
+  &-dynamic-width {
+    width: 100vw;
+    // as wide as its text until measured, not as an ancestor's `--width` (the topics column has one), which a property of a
+    // common name would inherit
+    max-width: var(--animated-counter-width, max-content);
+
+    @include animation-level(1) {
+      transition: max-width var(--pm-transition);
+    }
+  }
+
+  &-decimal {
+    position: relative;
+    flex-shrink: 0;
+
+    &-placeholder {
+      color: transparent;
+      flex-shrink: 0;
+    }
+
+    &-wrapper {
+      position: absolute;
+      inset: 0;
+    }
+  }
+}

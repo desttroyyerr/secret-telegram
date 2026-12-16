@@ -1,0 +1,67 @@
+@use "../shared" as *;
+
+// `--member-tag-color` carries the tag's colour to a piece that paints with it otherwise (a disc, a tint); resolved on the
+// element itself so a chat's own theme reaches it.
+.member-tag {
+  &-admin {
+    --member-tag-color: rgb(var(--peer-3-color-rgb, 64, 169, 32));
+  }
+
+  &-owner {
+    --member-tag-color: rgb(var(--peer-2-color-rgb, 149, 92, 219));
+  }
+
+  &-admin,
+  &-owner {
+    color: var(--member-tag-color);
+
+    .high-contrast & {
+      color: color-mix(in srgb, var(--member-tag-color) 45%, var(--primary-text-color));
+    }
+  }
+}
+
+.member-tag-pill {
+  padding-inline: .375rem;
+  border-radius: 1rem;
+  background-color: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.member-tag-pressable {
+  --link-plate-color: color-mix(in srgb, currentColor 10%, transparent);
+  border-radius: 1rem;
+
+  @include hover() {
+    background-color: color-mix(in srgb, currentColor 12%, transparent);
+  }
+
+  &.member-tag-pill {
+    @include hover() {
+      background-color: color-mix(in srgb, currentColor 18%, transparent);
+    }
+  }
+
+  &.is-link-hovered {
+    text-decoration: none;
+  }
+
+  > .link-plate {
+    padding: 0;
+  }
+}
+
+.member-tag-editable {
+  --link-plate-color: color-mix(in srgb, currentColor 12%, transparent);
+  cursor: pointer;
+  pointer-events: auto;
+  margin-inline: -.375rem;
+  padding-inline: .375rem;
+
+  &.member-tag-pill {
+    margin-inline: 0;
+  }
+}
+
+.member-tag-add {
+  color: var(--primary-color);
+}

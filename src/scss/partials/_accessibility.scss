@@ -1,0 +1,81 @@
+/*
+ * https://github.com/morethanwords/tweb
+ * Copyright (C) 2019-2021 Eduard Kuzmenko
+ * https://github.com/morethanwords/tweb/blob/master/LICENSE
+ */
+
+// Loaded last in style.scss so these rules win over component-level `outline: none`. The focus rings exist only with
+// the a11y layer; `:where()` keeps each selector's specificity.
+
+:root {
+  --focus-ring-color: var(--primary-color);
+  --focus-ring-width: 2px;
+  --focus-ring-offset: -2px;
+}
+
+:root.high-contrast {
+  --input-label-color: var(--secondary-text-color);
+  --input-placeholder-color: var(--secondary-text-color);
+  --input-message-placeholder-color: var(--secondary-text-color);
+}
+
+:where(.a11y) :focus:not(:focus-visible) {
+  outline: none;
+}
+
+// The `:root` prefix raises specificity to (0,2,0) to beat single-class `outline: none` rules without !important;
+// the inset offset keeps the ring inside clipped containers.
+:root:where(.a11y) :focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+}
+
+// Text fields show focus with the native caret and their own border/label: a global outline would duplicate them.
+:root:where(.a11y) .input-field-input:focus-visible,
+:root:where(.a11y) .input-message-input:focus-visible {
+  outline: none;
+}
+
+// The media viewer holds the focus only for its keys (arrows, Space, Escape): it is no control,
+// and a ring around the whole screen would point at nothing.
+:root:where(.a11y) .media-viewer-whole:focus-visible {
+  outline: none;
+}
+
+.sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+// a name is a link too (PeerTitle `link`), but it is drawn as a name everywhere
+.high-contrast .anchor-url,
+.high-contrast .i18n a:not(.peer-title) {
+  text-decoration: underline;
+}
+
+.sr-only-focusable:focus,
+.sr-only-focusable:focus-visible {
+  position: fixed !important;
+  top: 0.5rem;
+  inset-inline-start: 0.5rem;
+  z-index: 100000;
+  width: auto !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 0.5rem 1rem;
+  overflow: visible !important;
+  clip: auto !important;
+  white-space: normal;
+  background-color: var(--surface-color);
+  color: var(--primary-color);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  font-weight: var(--font-weight-bold);
+}

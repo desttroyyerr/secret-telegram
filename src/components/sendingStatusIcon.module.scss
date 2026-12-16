@@ -1,0 +1,60 @@
+// The glyph keeps the box the font gives the icon but is not painted. `:where` leaves the position
+// to whatever already places the icon (the chat list sets it absolute).
+:where(.host) {
+  position: relative;
+}
+
+.host {
+  -webkit-text-fill-color: transparent;
+}
+
+.host::before,
+.host::after {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 1em;
+  height: 1em;
+  margin-top: -.5em;
+  pointer-events: none;
+  background-color: currentColor;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  transform-origin: 52.632% 50%;
+}
+
+.host::before {
+  content: "";
+}
+
+.moving::before,
+.moving::after {
+  visibility: hidden;
+}
+
+.layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  transform-origin: 52.632% 50%;
+}
+
+.second {
+  transform-origin: 71.053% 50%;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+// Delay the colour switch so getColourBefore can read the original colour during a transition into or out of an error.
+.hold {
+  transition: color 0s linear 1s;
+}

@@ -1,0 +1,116 @@
+@use "../../shared" as *;
+@use "../../variables" as *;
+
+.popup-chat-preview {
+  // Positioned per instance via inline CSS variables, bypassing PopupElement's centered-modal flexbox, so the preview anchors next to the clicked row.
+
+  // Re-declare handheld page padding for the preview subtree: `:root` carries 0 on desktop but the plates want mobile breathing room.
+  --page-chats-padding: 8px;
+
+  // The base `.popup` padding (zeroed by `.no-overlay`) comes back on handhelds, where `withoutOverlay` is dropped to show the backdrop:
+  // pin it to 0 so `.popup-container` keeps its JS-set coordinates and the overlay's `overflow: auto` spawns no scrollbar.
+  padding: 0;
+
+  .popup-container {
+    position: absolute;
+    top: var(--preview-top, 50%);
+    left: var(--preview-left, 50%);
+    width: var(--preview-width, 432px);
+    height: var(--preview-height, 540px);
+    padding: 0;
+    overflow: hidden;
+    border-radius: $border-radius-big;
+    background-color: transparent;
+    // The base `.popup-container` slides up via transform on show; any transform shifts this absolutely positioned preview off-anchor.
+    // `none !important` outranks the base and `:not(.active)` siblings.
+    transform: none !important;
+    transition: opacity .12s ease-out;
+    will-change: opacity;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, .25);
+  }
+
+  &:not(.active) .popup-container,
+  &.hiding .popup-container {
+    opacity: 0;
+  }
+}
+
+.chat-preview-wrapper {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.chat-preview-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.chat.chat-preview {
+  position: absolute;
+  inset: var(--page-chats-padding, 8px);
+  // The base `.chat` sets `width: 100%`, which overrides the right-side `inset`: reset to auto.
+  width: auto !important;
+  height: auto;
+  z-index: 1;
+  opacity: 1;
+  transform: none;
+  --chat-topbar-height: 3rem;
+  --chat-input-height-surplus: 0px;
+  --chat-bubbles-padding: .5rem;
+  // `--chat-width` is set on :root for the main column and clamps `.bubbles-inner` / `.bubble`: override so they size to the popup.
+  --chat-width: 100%;
+  --right-column-width: 0px;
+
+  // The preview only exposes Mark Read/Unread in the centre slot, so drop the side slots; the other plates are skipped at
+  // construction inside `ChatTopbar` when `chat.isPreview`.
+  .chat-input-plate-side {
+    display: none !important;
+  }
+
+  // The control plate is always up in preview: set what the swap from `ChatInput._center` would land on. The chat-input stays
+  // mounted so `.bubbles-go-down` and other absolute children position.
+  .rows-wrapper-wrapper {
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  .chat-input-control {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  .chat-topbar {
+    height: var(--chat-topbar-height);
+    min-height: var(--chat-topbar-height);
+    pointer-events: none;
+  }
+
+  .topbar {
+    transform: none !important;
+  }
+
+  .bubbles {
+    flex: 1 1 auto;
+  }
+
+  // Purely visual: pointer-events neutralises hover styles and text selection (clicks are stopped by the early return in
+  // `bubbles.onBubblesClick`); the scrollable keeps them so wheel/touch scrolling works.
+  .bubble {
+    pointer-events: none;
+  }
+
+  // The base SCSS gates these with a viewport media query that never fires in the popup: replicated so bubbles wrap as on a phone.
+  .bubble:not(.service) {
+    --max-width: calc(100% - var(--message-handhelds-margin)) !important;
+  }
+
+  .bubbles-inner.is-chat .is-in .bubble {
+    --max-width: calc(100% - var(--message-handhelds-margin));
+  }
+}

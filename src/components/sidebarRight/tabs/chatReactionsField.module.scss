@@ -1,0 +1,34 @@
+.field {
+  min-height: 3.375rem;
+  padding-inline-end: 3rem;
+  font-size: 1.5rem;
+  line-height: 1.75rem;
+  white-space: pre-wrap;
+  direction: inherit;
+  overflow-wrap: anywhere;
+
+  &.focused {
+    border-color: var(--primary-color);
+  }
+
+  :global(.chat-input-emoji-image) {
+    width: 1.5rem;
+    height: 1.5rem;
+    line-height: 1.5rem;
+  }
+}
+
+.wrap {
+  position: relative;
+
+  :global(.custom-emoji-renderer) {
+    z-index: 2;
+  }
+}
+
+.button {
+  position: absolute;
+  inset-inline-end: .5rem;
+  top: .5rem;
+  z-index: 1;
+}

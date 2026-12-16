@@ -1,0 +1,374 @@
+@use "../shared" as *;
+
+.audio {
+  --icon-size: 3rem;
+  --padding-left: 4.5rem;
+  padding-inline: var(--padding-left) .5rem;
+  padding-block: 0;
+  height: calc(var(--icon-size) + .5rem * 2);
+  position: relative;
+
+  &-toggle {
+    // Row's media slot is click-through, the play button must not be; it follows the row rather than claiming clicks, so
+    // selection mode switching `.audio` off reaches it.
+    pointer-events: inherit;
+    cursor: pointer;
+  }
+
+  &-download {
+    inset-inline-start: .5rem;
+    margin-inline-start: 0;
+    position: absolute;
+    width: var(--icon-size);
+    height: var(--icon-size);
+    justify-content: center;
+    cursor: pointer;
+    // fades out; the row only unmounts it once this transition has run (UNMOUNT_PRELOADER in audio.tsx)
+    opacity: 1;
+    transition: opacity .2s ease-in-out;
+    pointer-events: inherit;
+
+    &.downloaded {
+      opacity: 0;
+    }
+  }
+
+  &-title,
+  &-subtitle {
+    min-width: 0;
+    flex: none;
+  }
+
+  &-ico {
+    display: flex;
+    justify-content: center;
+  }
+
+  .preloader-circular {
+    background-color: transparent !important;
+  }
+
+  .preloader-container:not(.preloader-streamable) {
+    width: 100%;
+    height: 100%;
+  }
+
+  &-toggle, 
+  &-download {
+    border-radius: 50%;
+    background-color: var(--primary-color);
+    align-items: center;
+  }
+
+  &.corner-download {
+    .audio-download {
+      width: 1.375rem;
+      height: 1.375rem;
+      margin: 0 !important;
+      top: 57.5%;
+      inset-inline-start: 57.5%;
+      background: none;
+      display: flex !important;
+    }
+
+    .preloader-container {
+      border-radius: inherit;
+      background-color: var(--primary-color);
+
+      // Rounding the box takes its corners out of hit-testing and only the download glyph happens to cover them: this square
+      // layer claims them so the click still reaches the cancel.
+      &:after {
+        content: " ";
+        position: absolute;
+        inset: 0;
+      }
+    }
+
+    .preloader-path-new {
+      stroke-width: .25rem;
+    }
+  }
+
+  // Square on purpose: a round box drops hit-testing in its four corners, so a click there falls through to the row.
+  &-play-icon {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  // sized outright, not a share of the button: the artwork has a lot of padding, so a proportional size came out smaller
+  // than the neighbouring icons
+  .audio-animated-icon {
+    width: 2.25rem;
+    height: 2.25rem;
+    color: #fff;
+  }
+
+  &-download {
+    z-index: 2;
+  }
+
+  &-waveform {
+    height: 100%;
+    cursor: pointer;
+
+    &-background {
+      .audio-waveform-bar {
+        opacity: .3;
+  
+        @include hover() {
+          opacity: 1;
+        }
+      }
+    }
+
+    &-fake {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      width: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    &-container {
+      position: relative;
+      height: 23px;
+      margin-top: 1px;
+      display: flex;
+      align-items: center;
+    }
+
+    &-bar {
+      fill: var(--primary-color);
+    }
+  }
+
+  &.can-transcribe {
+    padding-inline-end: 2.75rem;
+  }
+
+&-to-text-button {
+    background: var(--light-filled-message-primary-color);
+    color: var(--message-primary-color);
+    width: max-content;
+    font-size: 1.1875rem;
+    border-radius: 0.3125rem;
+    width: 2rem;
+    height: 1.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    overflow: hidden;
+    align-self: flex-end;
+    margin-inline-end: -2.25rem;
+    margin-top: -1.4375rem;
+    cursor: pointer;
+
+    @include hover-background-effect(
+      color-mix(in srgb, var(--message-primary-color) #{$hover-alpha * 100%}, var(--light-filled-message-primary-color))
+    );
+
+    .loader {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity .2s;
+
+      &.active {
+        opacity: 1;
+
+        .audio-transcribe-outline-rect {
+          animation-play-state: running;
+        }
+      }
+    }
+  }
+
+  &-transcribe-outline {
+    width: 100%;
+    height: 100%;
+
+    @keyframes loading {
+      from { stroke-dashoffset: 100 }
+      to { stroke-dashoffset: 0 }
+    }
+
+    // always mounted so it can fade in: park the animation until shown, an invisible element still runs one per voice row
+    &-rect {
+      animation: 1s ease-in-out loading infinite;
+      animation-play-state: paused;
+    }
+  }
+
+  &-title-text {
+    display: block;
+    min-width: 0;
+    @include text-overflow();
+
+    middle-ellipsis-element {
+      display: inline;
+    }
+  }
+
+  &-title,
+  &-time, 
+  &-subtitle {
+    @include text-overflow();
+  }
+
+  &-unread-dot {
+    flex: 0 0 auto;
+    width: .5rem;
+    height: .5rem;
+    background-color: var(--primary-color);
+    border-radius: 50%;
+    margin-inline-start: .375rem;
+  }
+
+  // Row makes these slots click-through by default. Audio's waveform and progress bar need pointer input for scrubbing.
+  &-title,
+  &-subtitle {
+    pointer-events: inherit;
+  }
+
+  &-subtitle {
+    display: flex;
+    align-items: center;
+
+    .audio-time {
+      flex: 0 0 auto;
+      margin-inline-end: .25rem;
+    }
+  }
+
+  &-title, 
+  &:not(.audio-show-progress) &-subtitle {
+		max-width: 100%;
+  }
+
+  &.is-voice {
+      .audio-time {
+      display: flex;
+      align-items: center;
+    }
+
+    .progress-line {
+      margin-top: 4px;
+      margin-inline-start: 0;
+      min-width: 11.25rem;
+
+      &__filled:after {
+        opacity: 0;
+      }
+    }
+
+    &.is-unread:not(.is-out):not(.is-playing) .audio-waveform-background .audio-waveform-bar {
+      opacity: 1;
+    }
+
+    .audio-title {
+      padding-bottom: .1875rem;
+      padding-inline-start: 1px;
+    }
+  }
+
+  .progress-line {
+    --height: 2px;
+    --border-radius: 4px;
+    --thumb-size: .75rem;
+    flex: 1 1 auto;
+    margin: 0 6px 0 5px;
+  }
+
+  &-with-thumb {
+    .audio-play-icon {
+      z-index: 1;
+      opacity: 1;
+
+      &:before {
+        content: " ";
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        background-color: rgba(0, 0, 0, .3);
+
+        @include animation-level(1) {
+          transition: background-color .2s ease-in-out;
+        }
+      }
+
+      // the scrim is positioned, so the glyph has to be too, or it would paint underneath it
+      .audio-animated-icon {
+        position: relative;
+      }
+
+      @include animation-level(1) {
+        transition: opacity .2s ease-in-out;
+      }
+    }
+
+    .media-photo {
+      border-radius: inherit;
+      object-fit: cover;
+      width: inherit;
+      height: inherit;
+    }
+
+    &:not(.corner-download) {
+      .audio-download {
+        background-color: rgba(0, 0, 0, .3);
+      }
+
+      &.downloading {
+        .audio-play-icon {
+          opacity: 0;
+        }
+      }
+    }
+  }
+
+  .checkbox-field-round {
+    --margin-top: .5rem;
+    --margin-left: .625rem;
+    --icon-size-default: 3rem;
+    --padding-left-default: 4.5rem;
+    position: absolute;
+    // selection prepends the checkbox, so every positioned thing after it (the play button, the download preloader at
+    // z-index 2) paints on top of it
+    z-index: 3;
+    inset-inline-start: auto;
+    top: auto;
+    background: #fff;
+    border-radius: 50%;
+    margin-inline-start: calc(var(--padding-left, var(--padding-left-default)) * -1 + var(--icon-size, var(--icon-size-default)) - var(--size) + var(--margin-left));
+    margin-top: calc(var(--icon-size, var(--icon-size-default)) - var(--size) + var(--margin-top));
+
+    @include respond-to(handhelds) {
+      --size: 1.125rem;
+    }
+
+    &:before {
+      --inner-size: .125rem;
+      content: " ";
+      position: absolute;
+      width: calc(var(--size) - (var(--inner-size) * 2));
+      height: calc(var(--size) - (var(--inner-size) * 2));
+      left: var(--inner-size);
+      top: var(--inner-size);
+      border: 2px solid var(--secondary-color);
+      border-radius: inherit;
+    }
+  }
+}

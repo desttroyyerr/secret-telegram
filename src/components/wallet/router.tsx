@@ -1,0 +1,484 @@
+/*
+ * https://github.com/morethanwords/tweb
+ * Copyright (C) 2019-2021 Eduard Kuzmenko
+ * https://github.com/morethanwords/tweb/blob/master/LICENSE
+ */
+
+import {Accessor, createContext, createEffect, createSignal, For, JSX, on, onCleanup, useContext} from 'solid-js';
+import appNavigationController, {NavigationItem} from '@components/appNavigationController';
+import {requestWalletFrame} from '@components/wallet/frameLoop';
+import liteMode from '@helpers/liteMode';
+import isDocumentRTL from '@helpers/dom/isDocumentRTL';
+import Modes from '@config/modes';
+
+const DURATION = 360;
+const EASING = 'cubic-bezier(0.22, 0.9, 0.3, 1)';
+const FADE_DURATION = 200;
+const FADE_OUT_DURATION = 150;
+const HOLD_MAX = 1500;
+const FOLLOW_DURATION = 250;
+const FOLLOW_REDUCED_DURATION = 200;
+const FOLLOW_MIN_STEP = 12;
+
+export function easeWalletHeight(element: HTMLElement, from: number, to: number) {
+  const motion = liteMode.isAvailable('motion');
+  return element.animate([{height: `${from}px`}, {height: `${to}px`}], {
+    duration: motion ? FOLLOW_DURATION : FOLLOW_REDUCED_DURATION,
+    easing: motion ? EASING : 'ease-out'
+  });
+}
+
+export type WalletScreenEntry<Name extends string = string> = {
+  id: number,
+  name: Name,
+  params?: any
+};
+
+type Running = {
+  from: HTMLElement,
+  to: HTMLElement,
+  animations: Animation[],
+  timeout: number,
+  done: () => void
+};
+
+export type WalletRouter<Name extends string = string> = ReturnType<typeof createWalletRouter<Name>>;
+
+export type WalletLeaveGuard = () => Promise<unknown> | void;
+
+const WalletScreenContext = createContext<number>();
+
+export function createWalletRouter<Name extends string>(
+  initial: Name,
+  above?: {name: Name, params?: any},
+  prepare?: (name: Name) => Promise<unknown> | void,
+  shown?: Accessor<boolean>
+) {
+  let lastId = 0;
+  const initialStack: WalletScreenEntry<Name>[] = [{id: ++lastId, name: initial}];
+  if(above && above.name !== initial) {
+    initialStack.push({id: ++lastId, name: above.name, params: above.params});
+  }
+
+  const [stack, setStack] = createSignal<WalletScreenEntry<Name>[]>(initialStack);
+  const [rendered, setRendered] = createSignal<WalletScreenEntry<Name>[]>(stack());
+  const [running, setRunning] = createSignal(false);
+  const elements: Map<number, HTMLElement> = new Map();
+  const navigationItems: Map<number, NavigationItem> = new Map();
+  const leaveGuards: Map<number, WalletLeaveGuard> = new Map();
+  const entranceHolds: Map<number, Promise<unknown>[]> = new Map();
+  let asking = false;
+  let root: HTMLElement;
+  let current: Running;
+  let alive = true;
+  let navigationReady = !shown || shown();
+  let follow: Animation;
+  const heights: Map<HTMLElement, number> = new Map();
+
+  const current_ = () => stack()[stack().length - 1];
+
+  const settle = () => {
+    const r = current;
+    if(!r) {
+      return;
+    }
+
+    current = undefined;
+    clearTimeout(r.timeout);
+    r.animations.forEach((animation) => animation.cancel());
+    [r.from, r.to].forEach((element) => {
+      element.classList.remove('is-moving');
+      element.style.zIndex = '';
+    });
+    r.done();
+    setRunning(false);
+  };
+
+  const slide = (from: HTMLElement, to: HTMLElement, direction: 1 | -1, done: () => void) => {
+    settle();
+    const easedHeight = follow?.playState === 'running' && root ? root.offsetHeight : undefined;
+    follow?.cancel();
+    if(!from || !to || !root || !liteMode.isAvailable('animations')) {
+      if(from) from.hidden = true;
+      if(to) to.hidden = false;
+      done();
+      return;
+    }
+
+    const startHeight = easedHeight ?? root.offsetHeight;
+    to.hidden = false;
+    from.classList.add('is-moving');
+    const endHeight = to.offsetHeight;
+    to.classList.add('is-moving');
+    from.style.zIndex = direction > 0 ? '0' : '1';
+    to.style.zIndex = direction > 0 ? '1' : '0';
+
+    const motion = liteMode.isAvailable('motion');
+    const duration = motion ? DURATION : FADE_DURATION;
+    const options: KeyframeAnimationOptions = {duration, easing: motion ? EASING : 'ease-out', fill: 'both'};
+    let animations: Animation[];
+    if(motion) {
+      const reflect = isDocumentRTL(root.ownerDocument) ? -1 : 1;
+      const end = `translateX(${100 * reflect}%)`, start = `translateX(${-30 * reflect}%)`;
+      const incoming = direction > 0 ?
+        [{transform: end}, {transform: 'translateX(0)'}] :
+        [{transform: start}, {transform: 'translateX(0)'}];
+      const outgoing = direction > 0 ?
+        [{transform: 'translateX(0)'}, {transform: start}] :
+        [{transform: 'translateX(0)'}, {transform: end}];
+      animations = [to.animate(incoming, options), from.animate(outgoing, options)];
+    } else {
+      animations = [
+        to.animate([{opacity: 0}, {opacity: 1}], options),
+        from.animate([{opacity: 1}, {opacity: 0}], {...options, duration: FADE_OUT_DURATION})
+      ];
+    }
+
+    animations.push(root.animate([{height: `${startHeight}px`}, {height: `${endHeight}px`}], options));
+
+    setRunning(true);
+    current = {
+      from,
+      to,
+      animations,
+      // * the end comes by the clock, not by the animations' promises: those may never settle in a hidden tab
+      timeout: window.setTimeout(() => settle(), duration + 20),
+      done: () => {
+        from.hidden = true;
+        done();
+      }
+    };
+  };
+
+  /** Read in a resize observer, after the frame's layout and before its paint: the old height is never drawn twice. */
+  const followHeight = (entries: ResizeObserverEntry[]) => {
+    for(const entry of entries) {
+      const element = entry.target as HTMLElement;
+      const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
+      const previous = heights.get(element);
+      if(!height) heights.delete(element);
+      else heights.set(element, height);
+      if(
+        !height ||
+        previous === undefined ||
+        previous === height ||
+        current ||
+        !root ||
+        element !== elements.get(current_().id) ||
+        !liteMode.isAvailable('animations')
+      ) {
+        continue;
+      }
+
+      const following = follow?.playState === 'running';
+      // Small height steps can be frames of the screen's own animation. Let them size the window directly unless it is already easing.
+      if(!following && Math.abs(height - previous) < FOLLOW_MIN_STEP) continue;
+      const from = following ? root.offsetHeight : previous;
+      follow?.cancel();
+      follow = easeWalletHeight(root, from, height);
+    }
+  };
+  const resizeObserver = new ResizeObserver(followHeight);
+
+  const popByNavigation = (entry: WalletScreenEntry<Name>) => () => {
+    if(pop(undefined, true) === false) {
+      return false;
+    }
+
+    navigationItems.delete(entry.id);
+  };
+
+  const pushNavigation = (entry: WalletScreenEntry<Name>) => {
+    if(!alive) return;
+    const item: NavigationItem = {
+      type: 'popup',
+      noBlurOnPop: Modes.a11y,
+      onPop: popByNavigation(entry)
+    };
+
+    navigationItems.set(entry.id, item);
+    if(navigationReady) appNavigationController.pushItem(item);
+  };
+
+  const dropNavigation = (entry: WalletScreenEntry<Name>) => {
+    const item = navigationItems.get(entry.id);
+    if(item) {
+      navigationItems.delete(entry.id);
+      appNavigationController.removeItem(item);
+    }
+  };
+
+  const focusScreen = (entry: WalletScreenEntry<Name>) => {
+    if(!Modes.a11y) return;
+    const element = elements.get(entry.id);
+    if(element?.contains(element.ownerDocument.activeElement)) return;
+    const target = element?.querySelector<HTMLElement>('button, [href], input, [tabindex]:not([tabindex="-1"])');
+    target?.focus({preventScroll: true});
+  };
+
+  const enter = (from: WalletScreenEntry<Name>, entry: WalletScreenEntry<Name>, instant?: boolean) => {
+    return new Promise<void>((resolve) => {
+      const run = async(attempt: number) => {
+        if(alive && !elements.get(entry.id) && attempt < 10) {
+          requestWalletFrame(() => run(attempt + 1));
+          return;
+        }
+
+        const holds = entranceHolds.get(entry.id);
+        entranceHolds.delete(entry.id);
+        if(alive && holds?.length) {
+          await Promise.race([Promise.allSettled(holds), new Promise((resolve) => setTimeout(resolve, HOLD_MAX))]);
+        }
+
+        if(!alive || !stack().includes(entry)) {
+          resolve();
+          return;
+        }
+
+        const fromElement = elements.get(from.id), toElement = elements.get(entry.id);
+        if(instant) {
+          settle();
+          follow?.cancel();
+          if(fromElement) fromElement.hidden = true;
+          if(toElement) toElement.hidden = false;
+          focusScreen(entry);
+        } else {
+          slide(fromElement, toElement, 1, () => focusScreen(entry));
+        }
+
+        resolve();
+      };
+
+      queueMicrotask(() => run(0));
+    });
+  };
+
+  const push = async(name: Name, params?: any, options: {instant?: boolean} = {}) => {
+    const from = current_();
+    if(!alive || (from.name === name && !params)) {
+      return;
+    }
+
+    const prepared = await prepare?.(name);
+    if(!alive || current_() !== from || prepared === false) {
+      return;
+    }
+
+    const entry: WalletScreenEntry<Name> = {id: ++lastId, name, params};
+    setStack((stack) => [...stack, entry]);
+    setRendered((list) => [...list.filter((item) => item.id !== entry.id), entry]);
+    pushNavigation(entry);
+    return enter(from, entry, options.instant);
+  };
+
+  /** What leaving `entries` waits for: nothing, or the first guard's question — `true` leaves, `false` stays. */
+  const askLeave = (entries: WalletScreenEntry<Name>[]): Promise<boolean> | undefined => {
+    for(const entry of entries) {
+      const guard = leaveGuards.get(entry.id);
+      if(guard && asking) {
+        return Promise.resolve(false);
+      }
+
+      const question = guard?.();
+      if(!question) {
+        continue;
+      }
+
+      asking = true;
+      return question.then(() => true, () => false).finally(() => asking = false);
+    }
+  };
+
+  const pop = (
+    name?: Name | ((list: WalletScreenEntry<Name>[]) => number),
+    fromNavigation?: boolean,
+    confirmed?: boolean
+  ): false | void => {
+    const list = stack();
+    if(list.length < 2) {
+      return;
+    }
+
+    let index = list.length - 2;
+    if(typeof name === 'function') {
+      index = name(list);
+      if(index < 0 || index >= list.length - 1) {
+        return;
+      }
+    } else if(name) {
+      let found = -1;
+      for(let i = list.length - 1; i >= 0; --i) {
+        if(list[i].name === name) {
+          found = i;
+          break;
+        }
+      }
+
+      if(found === -1 || found === list.length - 1) {
+        return;
+      }
+
+      index = found;
+    }
+
+    const removed = list.slice(index + 1);
+    const from = list[list.length - 1];
+    const to = list[index];
+    const answer = !confirmed && askLeave(removed);
+    if(answer) {
+      answer.then((leave) => leave && alive && current_() === from && pop(name, false, true));
+      return false;
+    }
+
+    setStack(list.slice(0, index + 1));
+    removed.forEach((entry) => {
+      if(fromNavigation && entry === from) return;
+      dropNavigation(entry);
+    });
+
+    slide(elements.get(from.id), elements.get(to.id), -1, () => {
+      setRendered((list) => list.filter((entry) => !removed.includes(entry)));
+      focusScreen(to);
+    });
+  };
+
+  const replace = async(name: Name, params?: any) => {
+    const from = current_();
+    if(!alive) return;
+    const prepared = await prepare?.(name);
+    if(!alive || current_() !== from || prepared === false) {
+      return;
+    }
+
+    const list = stack();
+    const entry: WalletScreenEntry<Name> = {id: ++lastId, name, params};
+    setStack([...list.slice(0, -1), entry]);
+    setRendered((rendered) => [...rendered, entry]);
+    const item = navigationItems.get(from.id);
+    if(item) {
+      navigationItems.delete(from.id);
+      navigationItems.set(entry.id, item);
+      item.onPop = popByNavigation(entry);
+    }
+
+    queueMicrotask(() => {
+      if(!alive) return;
+      slide(elements.get(from.id), elements.get(entry.id), 1, () => {
+        setRendered((rendered) => rendered.filter((item) => item.id !== from.id));
+      });
+    });
+  };
+
+  const guardLeave = (guard: WalletLeaveGuard) => {
+    const id = useContext(WalletScreenContext);
+    leaveGuards.set(id, guard);
+    onCleanup(() => {
+      if(leaveGuards.get(id) === guard) leaveGuards.delete(id);
+    });
+  };
+
+  const holdEntrance = (promise: Promise<unknown>) => {
+    const id = useContext(WalletScreenContext);
+    const holds = entranceHolds.get(id) || [];
+    holds.push(promise);
+    entranceHolds.set(id, holds);
+  };
+
+  /** Whether the screen this is called in is still the top one of a window still open. Call it in the screen's setup. */
+  const watchCurrent = () => {
+    const id = useContext(WalletScreenContext);
+    return () => alive && current_().id === id;
+  };
+
+  /** Back to the screen under this one, past those it opened. Call it in the screen's setup. */
+  const bindLeave = () => {
+    const id = useContext(WalletScreenContext);
+    return () => pop((list) => list.findIndex((entry) => entry.id === id) - 1);
+  };
+
+  const askClose = () => askLeave(stack().slice().reverse());
+
+  const end = () => {
+    alive = false;
+    navigationItems.forEach((item) => appNavigationController.removeItem(item));
+    navigationItems.clear();
+  };
+
+  initialStack.slice(1).forEach(pushNavigation);
+
+  if(shown) {
+    createEffect(on(shown, (isShown) => {
+      if(!isShown) {
+        end();
+        return;
+      }
+
+      // * the window pushes its own item right after it says it shows: the screens' ones go above it, in order
+      queueMicrotask(() => {
+        if(!alive || navigationReady) return;
+        navigationReady = true;
+        navigationItems.forEach((item) => appNavigationController.pushItem(item));
+      });
+    }, {defer: true}));
+  }
+
+  onCleanup(() => {
+    end();
+    settle();
+    resizeObserver.disconnect();
+    follow?.cancel();
+  });
+
+  const Screens = (props: {
+    class?: string,
+    screenClass?: (entry: WalletScreenEntry<Name>) => string,
+    children: (entry: WalletScreenEntry<Name>, isActive: Accessor<boolean>) => JSX.Element
+  }) => {
+    return (
+      <div ref={(element) => root = element} class={props.class}>
+        <For each={rendered()}>
+          {(entry) => {
+            const isActive = () => current_().id === entry.id;
+            const isInitial = entry.id === initialStack[initialStack.length - 1].id;
+            return (
+              <div
+                ref={(element) => {
+                  elements.set(entry.id, element);
+                  resizeObserver.observe(element);
+                  onCleanup(() => {
+                    elements.delete(entry.id);
+                    resizeObserver.unobserve(element);
+                    heights.delete(element);
+                  });
+                }}
+                class={props.screenClass?.(entry)}
+                hidden={!isInitial}
+                data-screen={entry.name}
+                inert={!isActive() || undefined}
+              >
+                <WalletScreenContext.Provider value={entry.id}>
+                  {props.children(entry, isActive)}
+                </WalletScreenContext.Provider>
+              </div>
+            );
+          }}
+        </For>
+      </div>
+    );
+  };
+
+  return {
+    stack,
+    current: current_,
+    running,
+    push,
+    pop: (name?: Name) => pop(name),
+    replace,
+    guardLeave,
+    holdEntrance,
+    watchCurrent,
+    bindLeave,
+    askClose,
+    Screens
+  };
+}

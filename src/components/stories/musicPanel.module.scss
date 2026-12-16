@@ -1,0 +1,38 @@
+@use "../../scss/mixins" as *;
+
+.Panel {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  max-width: 100%;
+  user-select: none;
+}
+
+.Wrapper {
+  position: absolute;
+  bottom: .5rem;
+  left: 1rem;
+  right: 1rem;
+  z-index: 2;
+  display: flex;
+}
+
+.Icon {
+  flex: 0 0 auto;
+  margin-inline-end: .375rem;
+  font-size: 1rem;
+}
+
+.Text {
+  @include text-overflow();
+
+  min-width: 0;
+}
+
+.Title {
+  font-weight: var(--font-weight-normal);
+}
+
+.Separator {
+  opacity: .28;
+}

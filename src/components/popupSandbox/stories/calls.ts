@@ -1,0 +1,701 @@
+import noop from '@helpers/noop';
+import rootScope from '@lib/rootScope';
+import apiManagerProxy from '@lib/apiManagerProxy';
+import CALL_STATE from '@lib/calls/callState';
+import type {GroupCall, GroupCallParticipant, GroupCallParticipantVideo} from '@layer';
+import type {GroupCallId} from '@appManagers/appGroupCallsManager';
+import type {GroupCallPendingInvitesSnapshot} from '@lib/calls/pendingInvites';
+import {defineStories, PopupStory} from '../registry';
+import type {PopupStoryContext} from '../context';
+import {videoChatUsers} from '../fixtures';
+import {bindManagersToSession} from '@lib/accounts/bindManagersToAccount';
+
+const FINGERPRINT: [string, string, string, string] = ['🐶', '🌴', '🎩', '🍎'];
+
+function sandboxStreams(withVideo: boolean) {
+  const audioContext = new AudioContext();
+  const audio = audioContext.createMediaStreamDestination().stream;
+  const streams: {ownAudio: MediaStream, video?: MediaStream, ownVideo?: MediaStream} = {ownAudio: audio};
+
+  const camera = withVideo && sandboxCanvasStream(640, 480, 30, (context, frame) => {
+    const {width, height} = context.canvas;
+    const shift = (frame * 4) % width;
+    const gradient = context.createLinearGradient(shift - width, 0, shift, height);
+    gradient.addColorStop(0, '#3e917a');
+    gradient.addColorStop(0.5, '#53a4d1');
+    gradient.addColorStop(1, '#a667d5');
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, width, height);
+  });
+  if(camera) {
+    streams.video = streams.ownVideo = camera.stream;
+  }
+
+  return {
+    streams,
+    dispose: () => {
+      camera && camera.dispose();
+      audio.getTracks().forEach((track) => track.stop());
+      audioContext.close();
+    }
+  };
+}
+
+// The call panel mounts a video tile only after it decodes frames. A static stream leaves the fixture in its avatar layout.
+function sandboxCanvasStream(
+  width: number,
+  height: number,
+  fps: number,
+  draw: (context: CanvasRenderingContext2D, frame: number) => void
+) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+
+  let frame = 0;
+  const paint = () => draw(context, frame++);
+  paint();
+  const interval = window.setInterval(paint, 1000 / fps);
+  const stream = canvas.captureStream(fps);
+  return {
+    stream,
+    dispose: () => {
+      clearInterval(interval);
+      stream.getTracks().forEach((track) => track.stop());
+    }
+  };
+}
+
+const sandboxGroupCall: GroupCall.groupCall = {
+  _: 'groupCall',
+  pFlags: {can_change_join_muted: true},
+  id: '1',
+  access_hash: '1',
+  participants_count: 3,
+  title: 'Sandbox video chat',
+  unmuted_video_limit: 4,
+  version: 1
+};
+
+type GroupCallStoryOptions = {
+  videos?: number,
+  selfVideo?: boolean,
+  presentation?: boolean,
+  conference?: 'verified' | 'syncing',
+  pendingInvites?: boolean,
+  rejoining?: true | 'unlisted'
+};
+
+function sandboxNoPendingInvites(groupCallId: GroupCallId): GroupCallPendingInvitesSnapshot {
+  return {groupCallId, revision: 0, invites: []};
+}
+
+function sandboxPendingInvites(): GroupCallPendingInvitesSnapshot {
+  const [calling, invited] = videoChatUsers.slice(-2).map((user) => user.id.toPeerId(false));
+  return {
+    groupCallId: sandboxGroupCall.id,
+    revision: 1,
+    invites: [
+      {peerId: calling, calling: true, outgoingMessageIds: [1]},
+      {peerId: invited, calling: false, outgoingMessageIds: [2]}
+    ]
+  };
+}
+
+type GroupCallRosterRow = {
+  peerId: PeerId,
+  self?: boolean,
+  muted?: boolean,
+  video?: 'landscape' | 'portrait',
+  presentation?: boolean
+};
+
+let roster: ReturnType<typeof groupCallRoster>;
+
+const VIDEO_SOURCE_BASE = 1000;
+const PRESENTATION_SOURCE_BASE = 2000;
+
+function makeParticipantVideo(source: number): GroupCallParticipantVideo {
+  return {
+    _: 'groupCallParticipantVideo',
+    pFlags: {},
+    endpoint: 'sandbox-' + source,
+    source_groups: [{_: 'groupCallParticipantVideoSourceGroup', semantics: 'SIM', sources: [source]}]
+  };
+}
+
+function groupCallRoster(ctx: PopupStoryContext, options: GroupCallStoryOptions = {}) {
+  const {videos = 0} = options;
+  const rows: GroupCallRosterRow[] = [
+    {peerId: ctx.peer('self'), self: true, muted: true, video: options.selfVideo ? 'landscape' : undefined},
+    {peerId: ctx.peer('private'), video: videos > 0 ? 'landscape' : undefined, presentation: options.presentation},
+    ...videoChatUsers.slice(0, Math.max(0, videos - 1)).map((user, index): GroupCallRosterRow => ({
+      peerId: user.id.toPeerId(false),
+      muted: index % 2 === 0,
+      video: index % 3 === 1 ? 'portrait' : 'landscape'
+    })),
+    {peerId: ctx.peer('bot'), muted: true}
+  ];
+
+  const participants = rows.map((row, index): GroupCallParticipant.groupCallParticipant => ({
+    _: 'groupCallParticipant',
+    pFlags: {
+      can_self_unmute: true,
+      ...(row.self ? {self: true} : {}),
+      ...(row.muted ? {muted: true} : {})
+    },
+    peer: {_: 'peerUser', user_id: row.peerId.toUserId()},
+    date: index,
+    source: index + 1,
+    ...(row.video ? {video: makeParticipantVideo(VIDEO_SOURCE_BASE + index)} : {}),
+    ...(row.presentation ? {presentation: makeParticipantVideo(PRESENTATION_SOURCE_BASE + index)} : {})
+  }));
+
+  return {
+    rows,
+    participants,
+    self: participants[0],
+    // The roster mutates the participants Map in place, so every cache lookup during one story must return the same Map.
+    cached: new Map(rows.map((row, index) => [row.peerId, participants[index]]))
+  };
+}
+
+function sandboxVideo(label: string, hue: number, width: number, height: number) {
+  const camera = sandboxCanvasStream(width, height, 15, (context, frame) => {
+    const shift = (frame * 3) % 360;
+    const gradient = context.createLinearGradient(0, 0, width, height);
+    gradient.addColorStop(0, `hsl(${hue + shift / 6}, 55%, 42%)`);
+    gradient.addColorStop(1, `hsl(${hue + 60 + shift / 6}, 60%, 28%)`);
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, width, height);
+    context.fillStyle = 'rgba(255, 255, 255, .85)';
+    context.font = `bold ${Math.round(Math.min(width, height) / 8)}px sans-serif`;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText(label, width / 2, height / 2);
+  });
+
+  const video = document.createElement('video');
+  video.autoplay = video.muted = true;
+  video.setAttribute('playsinline', 'true');
+  video.srcObject = camera.stream;
+
+  return {video, dispose: camera.dispose};
+}
+
+type CallStoryOptions = {
+  peerId: PeerId,
+  state: CALL_STATE,
+  isOutgoing?: boolean,
+  duration?: number,
+  fingerprint?: boolean | 'pending',
+  media?: 'none' | 'audio' | 'video',
+  signalBars?: number,
+  remoteLowBattery?: boolean,
+  conferenceSupported?: boolean
+};
+
+async function createCall(peerId: PeerId, isOutgoing?: boolean) {
+  const {default: CallInstance} = await import('@lib/calls/callInstance');
+  return new CallInstance({
+    isOutgoing: !!isOutgoing,
+    interlocutorUserId: peerId.toUserId(),
+    managers: bindManagersToSession(rootScope.managers)
+  });
+}
+
+async function openCall(options: CallStoryOptions) {
+  const [instance, {default: showCallPopup}] = await Promise.all([
+    createCall(options.peerId, options.isOutgoing),
+    import('@components/call')
+  ]);
+
+  const media = options.media && options.media !== 'none' ? sandboxStreams(options.media === 'video') : undefined;
+
+  const seed = instance as any;
+  if(options.fingerprint === 'pending') seed.getEmojisFingerprintPromise = new Promise(() => {});
+  else if(options.fingerprint) seed.emojisFingerprint = FINGERPRINT;
+  if(media) seed.p2p = {streams: media.streams};
+  if(options.conferenceSupported) seed.call = {_: 'phoneCall', pFlags: {conference_supported: true}};
+  if(options.duration) instance.connectedAt = performance.now() - options.duration * 1000;
+  instance.signalBars = options.signalBars;
+
+  if(options.media === 'video' || options.remoteLowBattery) {
+    instance.setMediaState({
+      '@type': 'MediaState',
+      type: 'output',
+      muted: false,
+      lowBattery: !!options.remoteLowBattery,
+      screencastState: 'inactive',
+      videoRotation: 0,
+      videoState: options.media === 'video' ? 'active' : 'inactive'
+    });
+  }
+
+  instance.overrideConnectionState(options.state);
+  showCallPopup(instance);
+
+  return () => {
+    media?.dispose();
+    instance.cleanup();
+  };
+}
+
+function groupCallStory(id: string, title: string, options: GroupCallStoryOptions = {}): Omit<PopupStory, 'group'> {
+  return {
+    id,
+    fixtureOnly: true,
+    title,
+    managers: (ctx) => {
+      roster = groupCallRoster(ctx, options);
+      return {
+        appGroupCallsManager: {
+          getCachedParticipants: () => roster.cached,
+          getGroupCallParticipants: () => ({participants: roster.participants, isEnd: true}),
+          getGroupCall: () => sandboxGroupCall,
+          getGroupCallFull: () => sandboxGroupCall,
+          exportGroupCallInvite: () => 'https://t.me/call/sandbox-video-chat',
+          getPendingInvites: options.pendingInvites ? sandboxPendingInvites : sandboxNoPendingInvites
+        }
+      };
+    },
+    open: async(ctx) => {
+      const [{default: GroupCallInstance}, {default: groupCallsController}, {default: showGroupCallPopup}] =
+        await Promise.all([
+          import('@lib/calls/groupCallInstance'),
+          import('@lib/calls/groupCallsController'),
+          import('@components/groupCall')
+        ]);
+
+      const media = sandboxStreams(false);
+      const instance = new GroupCallInstance({
+        id: sandboxGroupCall.id,
+        chatId: ctx.peer('group').toChatId(),
+        managers: bindManagersToSession(rootScope.managers),
+        connections: {
+          main: {
+            connection: {iceConnectionState: 'connected'},
+            streamManager: {
+              inputStream: media.streams.ownAudio,
+              hasInputTrackKind: (kind: string) => kind === 'audio',
+              getInputAudioLevel: () => 0,
+              stop: () => {}
+            },
+            description: {},
+            sources: {audio: {source: 1}},
+            closeConnectionAndStream: () => {}
+          }
+        } as any
+      });
+      instance.groupCall = sandboxGroupCall;
+      if(options.rejoining !== 'unlisted') instance.participant = roster.self;
+      instance.joined = true;
+      if(options.conference) {
+        instance.e2e = {terminate: async() => {}, setSsrcUsers: async() => {}} as any;
+        if(options.conference === 'verified') {
+          instance.e2eStatus = {verification: {emojiHash: Uint8Array.from({length: 32}, (_, i) => i * 37 + 11)}} as any;
+        }
+      }
+      if(options.rejoining) {
+        instance.holdForConferenceRejoin({onEnd: noop, onMediaChange: noop});
+        (instance.connections.main.connection as {iceConnectionState: string}).iceConnectionState = 'closed';
+      }
+      instance.onParticipantUpdate = (participant) => instance.syncParticipantPins(participant);
+      const onParticipant = ({groupCallId, participant}: {groupCallId: GroupCallId, participant: GroupCallParticipant}) => {
+        if(groupCallId === instance.id) instance.syncParticipantPins(participant);
+      };
+      rootScope.addEventListener('group_call_participant', onParticipant);
+
+      const elements: Map<string, HTMLMediaElement> = (instance as any).elements;
+      const videos = roster.rows.flatMap((row, index) => {
+        const peer = apiManagerProxy.getPeer(row.peerId);
+        const name = peer?._ === 'user' ? peer.first_name : '';
+        const hue = (index * 47) % 360;
+        const made: Array<ReturnType<typeof sandboxVideo>> = [];
+        if(row.video) {
+          const portrait = row.video === 'portrait';
+          const video = sandboxVideo(name, hue, portrait ? 360 : 640, portrait ? 640 : 360);
+          elements.set(row.self ? 'main' : '' + (VIDEO_SOURCE_BASE + index), video.video);
+          made.push(video);
+        }
+
+        if(row.presentation) {
+          const video = sandboxVideo(name + '\'s screen', hue + 180, 1280, 800);
+          elements.set('' + (PRESENTATION_SOURCE_BASE + index), video.video);
+          made.push(video);
+        }
+
+        return made;
+      });
+
+      roster.participants.forEach((participant) => {
+        if(participant.presentation) instance.syncParticipantPins(participant);
+      });
+
+      groupCallsController.setCurrentGroupCall(instance);
+      showGroupCallPopup();
+
+      return () => {
+        rootScope.removeEventListener('group_call_participant', onParticipant);
+        groupCallsController.setCurrentGroupCall(undefined);
+        instance.cleanup();
+        videos.forEach((video) => video.dispose());
+        media.dispose();
+      };
+    }
+  };
+}
+
+async function bareGroupCall(ctx: PopupStoryContext, id: string) {
+  const {default: GroupCallInstance} = await import('@lib/calls/groupCallInstance');
+  const instance = new GroupCallInstance({
+    id,
+    chatId: ctx.peer('supergroup').toChatId(),
+    managers: bindManagersToSession(rootScope.managers)
+  });
+  instance.groupCall = {...sandboxGroupCall, id};
+  return instance;
+}
+
+defineStories('Calls', [
+  {
+    id: 'call/outgoingRequesting',
+    title: 'Outgoing — requesting',
+    open: (ctx) => openCall({
+      peerId: ctx.peer('private'),
+      isOutgoing: true,
+      state: CALL_STATE.REQUESTING
+    })
+  },
+  {
+    id: 'call/outgoingRinging',
+    title: 'Outgoing — ringing',
+    open: (ctx) => openCall({
+      peerId: ctx.peer('private'),
+      isOutgoing: true,
+      state: CALL_STATE.PENDING
+    })
+  },
+  {
+    id: 'call/incomingRinging',
+    title: 'Incoming — ringing',
+    open: (ctx) => openCall({
+      peerId: ctx.peer('private'),
+      state: CALL_STATE.PENDING
+    })
+  },
+  {
+    id: 'call/exchangingKeys',
+    title: 'Exchanging keys',
+    open: (ctx) => openCall({
+      peerId: ctx.peer('private'),
+      isOutgoing: true,
+      state: CALL_STATE.EXCHANGING_KEYS
+    })
+  },
+  {
+    id: 'call/connecting',
+    title: 'Connecting',
+    open: (ctx) => openCall({
+      peerId: ctx.peer('private'),
+      isOutgoing: true,
+      state: CALL_STATE.CONNECTING,
+      fingerprint: true,
+      media: 'audio'
+    })
+  },
+  {
+    id: 'call/active',
+    title: 'In a call',
+    open: (ctx) => openCall({
+      peerId: ctx.peer('private'),
+      isOutgoing: true,
+      state: CALL_STATE.CONNECTED,
+      duration: 125,
+      fingerprint: true,
+      media: 'audio',
+      signalBars: 3,
+      conferenceSupported: true
+    })
+  },
+  {
+    id: 'call/encryptionKey',
+    title: 'Encryption key',
+    open: (ctx) => openCall({
+      peerId: ctx.peer('private'),
+      isOutgoing: true,
+      state: CALL_STATE.CONNECTED,
+      duration: 42,
+      fingerprint: true,
+      media: 'audio',
+      signalBars: 4
+    })
+  },
+  {
+    id: 'call/encryptionKeyPending',
+    title: 'Encryption key — on its way',
+    open: (ctx) => openCall({
+      peerId: ctx.peer('private'),
+      isOutgoing: true,
+      state: CALL_STATE.CONNECTING,
+      fingerprint: 'pending',
+      media: 'audio'
+    })
+  },
+  {
+    id: 'call/activeWeakSignal',
+    title: 'In a call — weak network',
+    open: (ctx) => openCall({
+      peerId: ctx.peer('private'),
+      isOutgoing: true,
+      state: CALL_STATE.CONNECTED,
+      duration: 125,
+      fingerprint: true,
+      media: 'audio',
+      signalBars: 0
+    })
+  },
+  {
+    id: 'call/activeRemoteLowBattery',
+    title: 'In a call — their battery is low',
+    open: (ctx) => openCall({
+      peerId: ctx.peer('private'),
+      isOutgoing: true,
+      state: CALL_STATE.CONNECTED,
+      duration: 125,
+      fingerprint: true,
+      media: 'audio',
+      signalBars: 4,
+      remoteLowBattery: true
+    })
+  },
+  {
+    id: 'call/activeVideo',
+    title: 'In a video call',
+    open: (ctx) => openCall({
+      peerId: ctx.peer('private'),
+      isOutgoing: true,
+      state: CALL_STATE.CONNECTED,
+      duration: 3725,
+      fingerprint: true,
+      media: 'video',
+      signalBars: 4
+    })
+  },
+  {
+    id: 'call/conferenceInvite',
+    title: 'Conference invitation — ringing',
+    open: async(ctx) => {
+      const [{default: ConferenceInviteInstance}, {default: showCallPopup}] = await Promise.all([
+        import('@lib/calls/conferenceInviteInstance'),
+        import('@components/call')
+      ]);
+
+      const instance = new ConferenceInviteInstance({
+        interlocutorUserId: ctx.peer('private').toUserId(),
+        msgId: ctx.mid('private'),
+        conferenceId: '1',
+        participants: [ctx.peer('private'), ctx.peer('bot'), ctx.peer('self')],
+        onAccept: async() => {},
+        onDecline: async() => {}
+      });
+
+      showCallPopup(instance);
+    }
+  },
+  {
+    id: 'call/conferenceJoin',
+    title: 'Join a conference call',
+    open: async(ctx) => {
+      const {default: showConferenceJoinPopup} = await import('@components/call/conferenceJoinPopup');
+      // It rejects when dismissed — that is its contract with the join flow, not an error here.
+      showConferenceJoinPopup({
+        inviterPeerId: ctx.peer('private'),
+        participantPeerIds: [ctx.peer('private'), ctx.peer('bot')],
+        participantsCount: 5
+      }).catch(() => {});
+    }
+  },
+  {
+    id: 'call/link',
+    fixtureOnly: true,
+    title: 'Call link — just created',
+    open: async() => {
+      const {default: showCallLinkPopup} = await import('@components/call/callLinkPopup');
+      showCallLinkPopup({link: 'https://t.me/call/sandbox-call-link', initial: true});
+    }
+  },
+  {
+    id: 'call/linkManage',
+    fixtureOnly: true,
+    title: 'Call link — can be revoked',
+    open: async() => {
+      const {default: showCallLinkPopup} = await import('@components/call/callLinkPopup');
+      showCallLinkPopup({link: 'https://t.me/call/sandbox-call-link', callId: '1', canManage: true});
+    }
+  },
+  {
+    id: 'call/inviteLinkSpeaker',
+    title: 'Video chat link — speaker or listener',
+    open: async() => {
+      const {default: showGroupCallInviteLinkBox} = await import('@components/call/inviteLinkBox');
+      showGroupCallInviteLinkBox({
+        listener: 'https://t.me/sandbox_chat?videochat=listener',
+        speaker: 'https://t.me/sandbox_chat?videochat=speaker'
+      });
+    }
+  },
+  groupCallStory('call/groupCall', 'Video chat'),
+  groupCallStory('call/groupCallVideos', 'Video chat — five cameras', {videos: 4, selfVideo: true}),
+  groupCallStory('call/groupCallCrowd', 'Video chat — nine cameras', {videos: 8, selfVideo: true}),
+  groupCallStory('call/groupCallScreencast', 'Video chat — a pinned screencast', {videos: 2, presentation: true}),
+  groupCallStory('call/conference', 'Conference — the encryption key', {videos: 1, conference: 'verified'}),
+  groupCallStory('call/conferenceSyncing', 'Conference — agreeing on the key', {conference: 'syncing'}),
+  groupCallStory('call/conferenceRejoining', 'Conference — rejoining after the connection was lost', {conference: 'verified', rejoining: true}),
+  groupCallStory('call/conferenceRejoiningUnlisted', 'Conference — rejoining before it was listed', {conference: 'verified', rejoining: 'unlisted'}),
+  groupCallStory('call/groupCallInvited', 'Video chat — calling and invited', {pendingInvites: true}),
+  groupCallStory('call/conferenceInvited', 'Conference — calling and invited', {conference: 'verified', pendingInvites: true}),
+  {
+    id: 'call/videoChatAddToGroup',
+    title: 'Video chat invite — add a non-member to the group',
+    open: async(ctx) => {
+      const {confirmAddingNonMembers} = await import('@components/groupCall/pickVideoChatInvitees');
+      void confirmAddingNonMembers({
+        chatId: ctx.peer('group').toChatId(),
+        pickedCount: 2,
+        nonMembers: [ctx.peer('private')],
+        isLive: () => true,
+        onAdd: async() => {}
+      });
+    }
+  },
+  {
+    id: 'call/videoChatAddToGroupSome',
+    title: 'Video chat invite — add some non-members to the group',
+    open: async(ctx) => {
+      const {confirmAddingNonMembers} = await import('@components/groupCall/pickVideoChatInvitees');
+      void confirmAddingNonMembers({
+        chatId: ctx.peer('group').toChatId(),
+        pickedCount: 3,
+        nonMembers: [ctx.peer('private'), ctx.peer('bot')],
+        isLive: () => true,
+        onAdd: async() => {}
+      });
+    }
+  },
+  {
+    id: 'call/settings',
+    title: 'In-call settings',
+    open: async(ctx) => {
+      const [instance, {default: showCallSettingsPopup}] = await Promise.all([
+        createCall(ctx.peer('private'), true),
+        import('@components/call/settingsPopup')
+      ]);
+
+      instance.overrideConnectionState(CALL_STATE.CONNECTED);
+
+      showCallSettingsPopup({mode: 'p2p', instance});
+
+      return () => instance.cleanup();
+    }
+  },
+  {
+    id: 'call/groupCallSettings',
+    fixtureOnly: true,
+    title: 'Video chat settings — admin',
+    managers: (ctx) => ({
+      appGroupCallsManager: {
+        getGroupCallJoinAs: () => ({peerIds: [ctx.peer('self'), ctx.peer('channel')], defaultPeerId: ctx.peer('self')}),
+        getPendingInvites: sandboxNoPendingInvites,
+        exportGroupCallInvite: (_id: GroupCallId, canSelfUnmute?: boolean) => canSelfUnmute ?
+          'https://t.me/sandbox_supergroup?videochat=speaker' :
+          'https://t.me/sandbox_supergroup?videochat=listener'
+      },
+      appChatsManager: {
+        isBroadcast: () => false,
+        getChat: (chatId: ChatId) => apiManagerProxy.getChat(chatId),
+        hasRights: () => true
+      },
+      appProfileManager: {
+        getCachedFullChat: () => ({
+          _: 'channelFull',
+          call: {_: 'inputGroupCall', id: 'sandbox-video-chat-settings', access_hash: 0},
+          exported_invite: {_: 'chatInviteExported', link: 'https://t.me/+sandbox-invite', pFlags: {}}
+        })
+      }
+    }),
+    open: async(ctx) => {
+      const [instance, {default: showCallSettingsPopup}, {default: groupCallsController}] = await Promise.all([
+        bareGroupCall(ctx, 'sandbox-video-chat-settings'),
+        import('@components/call/settingsPopup'),
+        import('@lib/calls/groupCallsController')
+      ]);
+
+      groupCallsController.setCurrentGroupCall(instance);
+      showCallSettingsPopup({mode: 'groupCall', instance, canManage: true});
+
+      return () => {
+        groupCallsController.setCurrentGroupCall(undefined);
+        instance.cleanup();
+      };
+    }
+  },
+  {
+    id: 'call/editGroupCallTitle',
+    fixtureOnly: true,
+    title: 'Edit video chat title',
+    managers: () => ({appGroupCallsManager: {getPendingInvites: sandboxNoPendingInvites}}),
+    open: async(ctx) => {
+      const [instance, {default: editGroupCallTitle}] = await Promise.all([
+        bareGroupCall(ctx, 'sandbox-video-chat-title'),
+        import('@components/groupCall/editTitle')
+      ]);
+
+      void editGroupCallTitle({instance, isBroadcast: false, isAlive: () => true});
+
+      return () => instance.cleanup();
+    }
+  },
+  {
+    id: 'call/joinAs',
+    title: 'Join video chat as...',
+    open: async(ctx) => {
+      const {pickGroupCallJoinAs} = await import('@components/groupCall/joinAs');
+      const myId = ctx.peer('self');
+      void pickGroupCallJoinAs({
+        joinAs: {peerIds: [myId, ctx.peer('channel')], defaultPeerId: myId},
+        selected: myId,
+        context: 'join',
+        isBroadcast: false,
+        myId
+      });
+    }
+  },
+  {
+    id: 'call/joinFromLink',
+    title: 'Join a video chat from a link',
+    open: async(ctx) => {
+      const {showGroupCallJoinConfirmation} = await import('@components/groupCall/joinAs');
+      void showGroupCallJoinConfirmation({peerId: ctx.peer('supergroup'), isBroadcast: false});
+    }
+  },
+  {
+    id: 'call/joinTitledFromLink',
+    title: 'Join a video chat with a title from a link',
+    open: async(ctx) => {
+      const {showGroupCallJoinConfirmation} = await import('@components/groupCall/joinAs');
+      void showGroupCallJoinConfirmation({peerId: ctx.peer('supergroup'), isBroadcast: false, callTitle: 'Weekly sync 🗓'});
+    }
+  },
+  {
+    id: 'call/joinLiveStreamFromLink',
+    title: 'Join a live stream from a link',
+    open: async(ctx) => {
+      const {showGroupCallJoinConfirmation} = await import('@components/groupCall/joinAs');
+      void showGroupCallJoinConfirmation({peerId: ctx.peer('channel'), isBroadcast: true});
+    }
+  }
+]);
+
+if(import.meta.hot) import.meta.hot.accept();

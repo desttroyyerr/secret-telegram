@@ -1,0 +1,144 @@
+.morphing {
+  background: none !important;
+  box-shadow: none !important;
+
+  :global(.bubble-tail),
+  :global(.bubble-gradient) {
+    visibility: hidden !important;
+  }
+}
+
+// The pieces may extend beyond the bubble, but the overlay must leave the scrollable list height unchanged.
+.layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  contain: size layout style;
+  pointer-events: none;
+}
+
+.under {
+  z-index: -1;
+}
+
+.over {
+  z-index: 3;
+}
+
+.mark {
+  position: absolute;
+  pointer-events: none;
+}
+
+.markGoing::after {
+  visibility: hidden !important;
+}
+
+.border {
+  position: absolute;
+  pointer-events: none;
+  transform-origin: top;
+}
+
+.borderGoing::before {
+  visibility: hidden !important;
+}
+
+.reactionMorphing {
+  background-color: transparent !important;
+  overflow: visible !important;
+  isolation: isolate;
+
+  &::before {
+    display: none !important;
+  }
+}
+
+.counterCopy {
+  position: absolute !important;
+  margin: 0 !important;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.quoteMorphing {
+  background-color: transparent !important;
+  overflow: visible !important;
+  isolation: isolate;
+}
+
+.addonMorphing {
+  position: relative;
+}
+
+.emoji {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+.counterRoll {
+  overflow: hidden;
+
+  > span {
+    display: inline-block;
+  }
+}
+
+.copy {
+  position: absolute !important;
+  // from its wrapper's corner, in either direction (with none, its place in a right-to-left one is to the left)
+  left: 0 !important;
+  top: 0 !important;
+  margin: 0 !important;
+  box-sizing: border-box;
+  // as big as it was, though the bubble is smaller now (and what it is put in is of no size, a share of which some
+  // parts take as their most: media's `max-height: min(400px, 100%)`)
+  max-width: none !important;
+  max-height: none !important;
+  pointer-events: none;
+  user-select: none;
+
+  :global(.time-inner) {
+    visibility: hidden !important;
+  }
+}
+
+.ghost {
+  position: absolute !important;
+  left: 0 !important;
+  top: 0 !important;
+  margin: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  pointer-events: none;
+  user-select: none;
+
+  :global(.bubble-content) {
+    background: none !important;
+    box-shadow: none !important;
+  }
+
+  :global(.bubble-tail),
+  :global(.bubble-gradient) {
+    visibility: hidden !important;
+  }
+
+  &::before,
+  &::after {
+    display: none !important;
+  }
+}
+
+.textCopy {
+  :global(.reactions) {
+    visibility: hidden !important;
+  }
+}
+
+.timeCopy {
+  pointer-events: none !important;
+}

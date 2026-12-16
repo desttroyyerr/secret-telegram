@@ -1,0 +1,9 @@
+@mixin rounded-line-height() {
+  line-height: 1.3125;
+  line-height: round(nearest, 1.3125em, 1px);
+}
+
+@mixin rounded-font-size($font-size) {
+  font-size: $font-size;
+  @include rounded-line-height();
+}

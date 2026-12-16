@@ -1,0 +1,111 @@
+@use "../shared" as *;
+
+$reply-keyboard-gap: .25rem;
+$reply-keyboard-button-radius: .625rem;
+$reply-keyboard-fade: 1.5rem;
+$reply-keyboard-max-height: min(15rem, calc(var(--under-input-max-height) - var(--chat-input-height-surplus, 0px) - var(--pinned-floating-height, 0px)));
+
+@property --reply-keyboard-fade-top {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --reply-keyboard-fade-bottom {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+.reply-keyboard {
+  display: none;
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: var(--chat-input-max-width);
+  margin-inline: auto;
+  padding-top: .375rem;
+
+  &.is-shown {
+    display: block;
+  }
+
+  // going down: a press of what is on its way out would send what was closed
+  &:not(.active) {
+    pointer-events: none;
+  }
+
+  &-scrollable {
+    position: relative;
+    inset: auto;
+    height: auto;
+    max-height: $reply-keyboard-max-height;
+
+    &.scrolled-only-start-manual,
+    &.scrolled-only-end-manual,
+    &.scrolled-none-manual {
+      mask-image: linear-gradient(
+        to bottom,
+        transparent,
+        #000 var(--reply-keyboard-fade-top, 0px),
+        #000 calc(100% - var(--reply-keyboard-fade-bottom, 0px)),
+        transparent
+      );
+
+      @include animation-level(1) {
+        transition: --reply-keyboard-fade-top var(--transition-standard-in), --reply-keyboard-fade-bottom var(--transition-standard-in);
+      }
+    }
+
+    &.scrolled-only-end-manual,
+    &.scrolled-none-manual {
+      --reply-keyboard-fade-top: #{$reply-keyboard-fade};
+    }
+
+    &.scrolled-only-start-manual,
+    &.scrolled-none-manual {
+      --reply-keyboard-fade-bottom: #{$reply-keyboard-fade};
+    }
+  }
+
+  .reply-markup {
+    margin-top: 0;
+  }
+
+  &.is-stretched {
+    .reply-keyboard-scrollable {
+      height: $reply-keyboard-max-height;
+    }
+
+    .reply-markup {
+      display: flex;
+      flex-direction: column;
+      min-height: 100%;
+    }
+
+    .reply-markup-row {
+      flex: 1 0 auto;
+    }
+  }
+
+  .reply-markup-row {
+    margin-top: $reply-keyboard-gap;
+    gap: $reply-keyboard-gap;
+  }
+
+  &-row:first-child {
+    margin-top: 0;
+  }
+
+  // every button rounded alike, the bottom row's too: logical corners, which a shorthand would lose to in the build
+  .reply-markup-button {
+    border-radius: $reply-keyboard-button-radius;
+
+    &.is-first {
+      border-end-start-radius: $reply-keyboard-button-radius;
+    }
+
+    &.is-last {
+      border-end-end-radius: $reply-keyboard-button-radius;
+    }
+  }
+}

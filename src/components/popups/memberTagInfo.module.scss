@@ -1,0 +1,44 @@
+.logo {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  color: var(--member-tag-color, var(--primary-color));
+  background-color: currentColor;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2.75rem;
+
+  > :global(.tgico) {
+    color: #fff;
+  }
+}
+
+.tag {
+  color: var(--member-tag-color, var(--secondary-text-color));
+  font-weight: var(--font-weight-normal);
+  unicode-bidi: isolate;
+}
+
+.previews {
+  display: flex;
+  gap: .5rem;
+  margin-top: 1rem;
+}
+
+.preview {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.footer {
+  flex-direction: column;
+}
+
+.adminsOnly {
+  padding-bottom: .75rem;
+  text-align: center;
+  font-size: var(--font-size-14);
+  line-height: var(--line-height-14);
+  color: var(--secondary-text-color);
+}

@@ -1,0 +1,47 @@
+.forWhom {
+  --popup-width: 22.5rem;
+}
+
+.night {
+  margin-inline-start: auto;
+}
+
+.preview {
+  height: 22rem;
+  border-radius: var(--border-radius-medium, .625rem);
+  overflow: hidden;
+  margin: 0 .75rem .5rem;
+}
+
+.messages {
+  justify-content: flex-end;
+  gap: .25rem;
+  padding: .75rem .5rem;
+
+  :global(.bubble) {
+    width: 100%;
+    max-width: none;
+    margin-inline: 0;
+  }
+
+  :global(.bubble-content-wrapper) {
+    max-width: 80%;
+  }
+
+  :global(.bubble-content) {
+    max-width: 100%;
+  }
+
+  :global(.bubble.is-in .bubble-content-wrapper) {
+    align-items: flex-start;
+  }
+
+  :global(.bubble.is-out .bubble-content-wrapper) {
+    align-items: flex-end;
+  }
+}
+
+.service {
+  align-self: center;
+  margin-bottom: auto;
+}

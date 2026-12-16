@@ -1,0 +1,74 @@
+@use "../../scss/mixins" as *;
+@use "../../scss/partials/chatVariables" as *;
+
+.container {
+  width: 100%;
+  max-width: var(--chat-input-max-width);
+  margin: 0 auto;
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 3;
+}
+
+.pending {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  visibility: hidden;
+}
+
+.plate {
+  border-radius: var(--chat-input-border-radius);
+  box-shadow: $chat-input-box-shadow;
+  overflow: hidden;
+}
+
+.sheet {
+  --button-size: #{$chat-input-button-size};
+  display: flex;
+  flex-direction: column;
+  background: var(--chat-input-background);
+  border-radius: var(--chat-input-border-radius);
+  padding-top: .25rem;
+  overflow: hidden;
+}
+
+.swapping {
+  filter: drop-shadow(0 1px 8px rgb(0 0 0 / 12%));
+
+  > .plate {
+    box-shadow: none;
+  }
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  padding-inline: 1rem .5rem;
+  min-height: 2.5rem;
+}
+
+.title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: var(--font-weight-bold);
+  @include text-overflow();
+}
+
+.close {
+  flex: 0 0 auto;
+}
+
+.strip {
+  padding-block: .25rem;
+
+  :global(.themes-container) {
+    width: 100%;
+    margin: 0;
+    padding-inline: .25rem;
+  }
+}
+
+.apply {
+  padding: .25rem;
+}

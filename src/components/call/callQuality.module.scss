@@ -1,0 +1,54 @@
+.subtitle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bars {
+  display: inline-flex;
+  align-items: flex-end;
+  flex: 0 0 auto;
+  gap: .125em;
+  height: .75em;
+  // * physical: the bars are laid out left to right (`dir="ltr"`) in front of the duration, whose
+  // * side of them is the layout's
+  margin-right: .375em;
+
+  :global(.is-rtl) & {
+    margin-right: 0;
+    margin-left: .375em;
+  }
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.bar {
+  width: .1875em;
+  border-radius: .0625em;
+  background-color: currentColor;
+  opacity: .4;
+
+  @for $i from 1 through 4 {
+    &:nth-child(#{$i}) {
+      height: $i * 25%;
+    }
+  }
+
+  &.isActive {
+    opacity: 1;
+  }
+}
+
+.notice:not(:global(.is-visible)) {
+  height: 0;
+  margin-top: 0;
+}
+
+.batteryIcon {
+  flex: 0 0 auto;
+  width: 1.8125rem;
+  height: .8125rem;
+  margin-inline-end: .5rem;
+}

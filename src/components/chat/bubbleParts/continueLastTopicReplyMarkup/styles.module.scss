@@ -1,0 +1,8 @@
+.ArrowIcon {
+  opacity: 0.4;
+  transform: rotate(calc(-90deg * var(--reflect)));
+}
+
+.Button {
+  padding-inline: 16px 10px;
+}

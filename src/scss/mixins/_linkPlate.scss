@@ -1,0 +1,8 @@
+// A text link's plate (helpers/dom/linkPress.ts): the tint a held link's ripple fills, half of it while a menu opened from
+// the link is open.
+$link-plate-color: color-mix(in srgb, currentColor 20%, transparent);
+// on a service message's plate (white text over the wallpaper) it darkens instead, as iOS does; handed down as
+// `--link-plate-color`
+$link-plate-service-color: rgba(0, 0, 0, .16);
+$link-plate-radius: .375em;
+$link-plate-bleed: .125rem;

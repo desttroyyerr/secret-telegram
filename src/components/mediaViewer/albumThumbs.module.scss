@@ -1,0 +1,67 @@
+@use "../../scss/mixins" as *;
+
+.strip {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.track {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  height: var(--thumb-height);
+  margin-top: calc(var(--thumb-height) / -2);
+}
+
+.thumb {
+  position: absolute;
+  top: 0;
+  inset-inline-start: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: .25rem;
+  overflow: hidden;
+  background-color: rgba(255, 255, 255, .1);
+  cursor: pointer;
+  opacity: .6;
+  // the viewer hides the strip through this (mediaViewer.scss): it is then neither pressable nor, with the keyboard layer, reachable
+  pointer-events: var(--media-viewer-album-thumbs-events, auto);
+
+  :global(:where(.a11y)) & {
+    visibility: var(--media-viewer-album-thumbs-visibility, inherit);
+  }
+  animation: thumb-appear .2s ease-out;
+
+  @include animation-level-global(2) {
+    transition: transform var(--move-duration, .35s) ease, width var(--move-duration, .35s) ease, opacity .2s ease;
+  }
+
+  @include hover-global() {
+    opacity: 1;
+  }
+
+  @include animation-level-global(0) {
+    animation: none;
+  }
+}
+
+.isCurrent {
+  opacity: 1;
+  cursor: default;
+}
+
+.media {
+  position: absolute;
+  inset: 0;
+
+  @include media-fill-global(cover);
+}
+
+@keyframes thumb-appear {
+  from {
+    opacity: 0;
+  }
+}

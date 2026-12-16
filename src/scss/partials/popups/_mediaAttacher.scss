@@ -1,0 +1,434 @@
+@use "sass:math";
+@use "../../shared" as *;
+@use "popupVariables" as *;
+
+.popup-new-media {
+  --popup-width: 420px;
+  --popup-max-height: 100%;
+  $parent: ".popup";
+
+  #{$parent} {
+    &-header {
+      .btn-primary {
+        width: auto;
+        height: 2.25rem;
+        font-size: var(--font-size-14);
+        padding: 0 1.375rem;
+        border-radius: $border-radius-medium;
+        text-transform: uppercase;
+        line-height: 2.25rem;
+      }
+    }
+
+    &-body {
+      img,
+      video {
+        border-radius: inherit;
+        width: 100%;
+        height: 100%;
+      }
+    }
+
+    &-photo {
+      max-width: 100%;
+      overflow: hidden;
+      width: 100%;
+      border-radius: $section-rounded-border-radius;
+      position: relative;
+    }
+  }
+
+  .scrollable {
+    position: relative;
+  }
+}
+
+.popup-new-media.popup-send-photo {
+  // the box keeps room inside the clipping scroll and body for the files' card shadow; the body's negative margin hands those pixels back to the caption
+  .popup-photo {
+    padding-bottom: $popup-scroll-bleed;
+  }
+
+  .popup-body {
+    position: relative;
+    margin-bottom: -$popup-scroll-bleed;
+  }
+
+  .scrollable {
+    border: none !important;
+  }
+
+  .popup-new-media-fade-top,
+  .popup-new-media-fade-bottom {
+    &-container {
+      position: sticky;
+      height: 0;
+      z-index: 3;
+      pointer-events: none;
+      opacity: 0;
+      @include animation-level-transition(opacity var(--transition-standard-in));
+    }
+  }
+
+  .popup-new-media-fade-top-container {
+    top: 0;
+  }
+
+  .popup-new-media-fade-bottom-container {
+    bottom: 0;
+  }
+
+  .popup-new-media-fade-bottom {
+    bottom: 0;
+    transform: scaleY(-1);
+  }
+
+  .popup-scrollable:not(.scrolled-start-manual) > .popup-new-media-fade-top-container,
+  .popup-scrollable:not(.scrolled-end-manual) > .popup-new-media-fade-bottom-container {
+    opacity: 1;
+  }
+
+  .checkbox-field {
+    margin-bottom: 0;
+    margin-inline-start: 0;
+  }
+
+  .popup-item-album {
+    position: relative;
+    margin: 0 auto;
+    // the cells round their outer corners themselves (prepareAlbum, --album-spacing) so the album can let one out
+    --border-start-start-radius: calc(#{$section-rounded-border-radius} + var(--album-spacing, 0px));
+    --border-start-end-radius: calc(#{$section-rounded-border-radius} + var(--album-spacing, 0px));
+    --border-end-start-radius: calc(#{$section-rounded-border-radius} + var(--album-spacing, 0px));
+    --border-end-end-radius: calc(#{$section-rounded-border-radius} + var(--album-spacing, 0px));
+
+    .album-item {
+      position: absolute;
+      overflow: hidden;
+
+      .media-spoiler-container {
+        overflow: hidden;
+      }
+    }
+
+    // Let the actions button extend beyond narrow album cells so it remains reachable with the a11y layer.
+    :where(.a11y) & .album-item {
+      overflow: visible;
+    }
+
+    img,
+    video {
+      object-fit: cover;
+      width: 100%;
+      height: 100%;
+    }
+  }
+
+  .popup-photo:is(.is-reordering, .is-moving-items) > .popup-item-album {
+    overflow: visible;
+  }
+
+  .popup-item-album > .extended-media-buy {
+    pointer-events: none;
+  }
+
+  .no-touch & .popup-photo.is-sortable:not(.is-reordering) .popup-item-media {
+    cursor: grab;
+  }
+
+  .popup-item-media {
+    &.is-dragging,
+    &.is-dropping {
+      z-index: 4;
+    }
+
+    &.is-dragging {
+      opacity: .8;
+    }
+
+    &.is-sortable-target:after {
+      content: " ";
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      border-radius: inherit;
+      box-shadow: inset 0 0 0 2px var(--primary-color);
+      background-color: rgba(0, 0, 0, .2);
+      pointer-events: none;
+    }
+  }
+
+  .popup-item-document.is-dragging {
+    z-index: 2;
+    background-color: var(--surface-color);
+  }
+
+  .popup-item-media:not(.album-item) {
+    position: relative;
+
+    display: flex;
+    justify-content: center;
+    margin: 0 auto;
+
+    img {
+      object-fit: contain;
+    }
+  }
+
+  .popup-item-media-extend-full {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .video-time {
+    --height: calc(var(--messages-time-text-size) + .375rem);
+    position: absolute;
+    top: .75rem;
+    inset-inline-start: .75rem;
+    border-radius: var(--height);
+    background-color: var(--message-time-background);
+    padding: 0px 6px;
+    z-index: 2;
+    font-size: var(--messages-time-text-size);
+    color: white;
+    display: flex;
+    align-items: center;
+    height: var(--height);
+    line-height: 1;
+  }
+
+  .popup-item:not(.album-item) {
+    position: relative;
+    border-radius: inherit;
+    overflow: hidden;
+  }
+
+  .popup-item-stacked {
+    margin-top: .5rem !important;
+  }
+
+  .drop {
+    border-radius: 0;
+  }
+
+  .document,
+  .popup-item-document .audio {
+    padding-inline-end: 3.5rem;
+  }
+
+  .document {
+    --icon-margin: .5rem;
+    --icon-size: 3rem;
+    --padding: .25rem;
+    border-radius: $border-radius-medium;
+    cursor: default;
+    height: 3.5rem;
+
+    @include hover-background-effect() {
+      --message-background-color: var(--light-filled-secondary-text-color);
+    }
+  }
+
+  .popup-item-document {
+    @include hover() {
+      .popup-item-document-delete,
+      .popup-item-document-more {
+        opacity: 1;
+      }
+    }
+
+    &.has-more-button .document,
+    &.has-more-button .audio {
+      padding-inline-end: 6rem;
+    }
+  }
+
+  .popup-item-document-delete,
+  .popup-item-document-more {
+    position: absolute;
+    top: 50%;
+    inset-inline-end: .5rem;
+    transform: translateY(-50%);
+    opacity: 0;
+    z-index: 2;
+
+    .is-touch & {
+      opacity: 1;
+    }
+
+    @include reveal-on-focus;
+  }
+
+  .popup-item-document-more {
+    inset-inline-end: 3rem;
+  }
+
+  .document {
+    max-width: 100%;
+    overflow: hidden;
+
+    &.document-with-thumb {
+      --icon-size: 4.5rem;
+      height: 5rem;
+    }
+
+    &-name {
+      width: 100%;
+      max-width: 100%;
+      @include text-overflow(false);
+    }
+
+    &-ico {
+      font-size: 16px;
+      font-weight: normal;
+      line-height: 11px;
+      letter-spacing: 0;
+      border-radius: #{math.div($border-radius-big, 2)};
+    }
+
+    &-size {
+      color: var(--input-placeholder-color);
+      margin-top: .125rem;
+    }
+  }
+
+  .btn-send-effect {
+    &-container {
+      bottom: -.25rem;
+      inset-inline-end: -.25rem;
+      box-shadow: var(--menu-box-shadow);
+    }
+  }
+}
+
+.popup-send-photo {
+  &-documents {
+    --section-padding-bottom: 0;
+  }
+}
+
+// outside the popup's block: the mixin puts the reordering list before the selector it is given
+.popup-item-media,
+.popup-item-document {
+  @include sortable-item-transition();
+}
+
+.popup-item-media-action-menu {
+  position: fixed;
+  --size: 20px;
+  --move: 0px;
+
+  transform: translate(-50%, calc(-100% - 6px));
+
+  display: flex;
+  padding: 2px 6px;
+  gap: 8px;
+
+  border-radius: 999px;
+
+  background-color: rgba(0, 0, 0, .4);
+  backdrop-filter: var(--blur-off, blur(35px));
+
+  @supports (-moz-animation: animation 1s) {
+    // Firefox doesn't render backdrop-filter by default
+    background-color: rgba(0, 0, 0, .8);
+    backdrop-filter: none;
+  }
+
+  color: rgba(255, 255, 255, .7);
+  font-size: var(--size);
+
+  transition: opacity .2s;
+
+  opacity: 0;
+  z-index: 4;
+
+  &-cancel {
+    .popup-item-media-action {
+      display: none;
+    }
+
+    &-btn {
+      cursor: pointer;
+      pointer-events: initial !important;
+      font-size: 14px;
+      font-weight: 500;
+      padding: 3px 6px;
+
+      &:hover {
+        color: #ffffff;
+      }
+    }
+  }
+}
+
+.popup-item-media-action {
+  position: relative;
+  cursor: pointer;
+  pointer-events: initial !important;
+
+  --padding: 4px;
+  padding: var(--padding);
+  line-height: 1;
+  border-radius: 50%;
+
+  height: calc(var(--size) + var(--padding) * 2);
+  width: calc(var(--size) + var(--padding) * 2);
+
+  transition: .2s;
+
+  :where(.a11y) & {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: inherit;
+  }
+
+  &:hover {
+    color: #ffffff;
+  }
+}
+
+:where(.a11y) .popup-item-media-more {
+  position: absolute;
+  top: .25rem;
+  inset-inline-end: .25rem;
+  z-index: 3;
+  color: #fff;
+  background-color: rgba(0, 0, 0, .5);
+}
+
+// * an actions button hidden: its own display would show it
+.popup-item-document-more[hidden],
+.popup-item-media-more[hidden] {
+  display: none;
+}
+
+.spoiler-toggle {
+  .spoiler-on,
+  .spoiler-off {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    transition: .2s;
+  }
+
+  .spoiler-off {
+    opacity: 0;
+  }
+
+  &[data-toggled="true"] {
+    .spoiler-on {
+      opacity: 0;
+    }
+
+    .spoiler-off {
+      opacity: 1;
+    }
+  }
+}

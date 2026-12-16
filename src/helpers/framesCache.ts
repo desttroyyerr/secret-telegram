@@ -1,0 +1,79 @@
+import {MOUNT_CLASS_TO} from '@config/debug';
+import type {LottieColor} from '@lib/lottie/lottiePlayer';
+
+export type FramesCacheMap = Map<number, Uint8ClampedArray>;
+export type FramesCacheMapNew = Map<number, HTMLCanvasElement | ImageBitmap>;
+export type FramesCacheMapURLs = Map<number, string>;
+export type FramesCacheItem = {
+  frames: FramesCacheMap,
+  framesNew: FramesCacheMapNew,
+  framesURLs: FramesCacheMapURLs,
+  clearCache: () => void,
+  counter: number
+};
+
+export class FramesCache {
+  private cache: Map<string, FramesCacheItem>;
+
+  constructor() {
+    this.cache = new Map();
+  }
+
+  public static createCache(): FramesCacheItem {
+    const cache: FramesCacheItem = {
+      frames: new Map(),
+      framesNew: new Map(),
+      framesURLs: new Map(),
+      clearCache: () => {
+        cache.framesNew.forEach((value) => {
+          (value as ImageBitmap).close?.();
+        });
+
+        cache.frames.clear();
+        cache.framesNew.clear();
+        cache.framesURLs.clear();
+      },
+      counter: 0
+    };
+
+    return cache;
+  }
+
+  public getCache(name: string) {
+    let cache = this.cache.get(name);
+    if(!cache) {
+      this.cache.set(name, cache = FramesCache.createCache());
+    } else {
+    }
+
+    ++cache.counter;
+    return cache;
+  }
+
+  public releaseCache(name: string) {
+    const cache = this.cache.get(name);
+    if(cache && !--cache.counter) {
+      cache.clearCache();
+      this.cache.delete(name);
+    }
+  }
+
+  public getCacheCounter(name: string) {
+    const cache = this.cache.get(name);
+    return cache?.counter;
+  }
+
+  public generateName(name: string, width: number, height: number, color: LottieColor, toneIndex: number) {
+    return [
+      name,
+      width,
+      height,
+      toneIndex || ''
+    ].filter(Boolean).join('-');
+  }
+}
+
+const framesCache = new FramesCache();
+if(import.meta.hot) import.meta.hot.accept();
+MOUNT_CLASS_TO && (MOUNT_CLASS_TO.framesCache = framesCache);
+export default framesCache;

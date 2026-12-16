@@ -1,0 +1,38 @@
+@use "../shared" as *;
+
+.text-highlight-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  user-select: none;
+  opacity: var(--text-highlight-opacity, 1);
+
+  &-box {
+    position: absolute;
+    background-color: var(--selection-background-color);
+    transform-origin: 0 0;
+  }
+
+  // `animateIn` durations must match NARROW_APPEAR / NARROW_DURATION in helpers/dom/textHighlight.ts
+  &.is-intro {
+    transition: opacity .2s ease;
+  }
+
+  &.is-appearing {
+    opacity: 0;
+  }
+
+  &.is-narrowing &-box {
+    transition: transform .4s cubic-bezier(.22, 1, .36, 1), opacity .4s ease;
+  }
+}
+
+@include respond-to(not-handhelds) {
+  // A descendant ::highlight selector keyed by the shared `active` class makes Chromium
+  // invalidate every descendant when any active chat changes. Keep that change on the row.
+  .chatlist-chat.active {
+    --chatlist-search-highlight-background: rgba(255, 255, 255, .24);
+    --chatlist-search-highlight-color: #fff;
+  }
+}

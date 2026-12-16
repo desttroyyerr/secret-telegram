@@ -1,0 +1,160 @@
+import {expect, Page, test} from '@playwright/test';
+import {openChat, openChatList} from './chatList.helpers';
+
+/*
+ * Needs a signed-in account with two chats; skips without an authorized preview rather than reporting a pass it never made:
+ *
+ *   bash scripts/start-preview.sh --detach    # prints the URL, say http://localhost:9001
+ *   PLAYWRIGHT_BASE_URL=http://localhost:9001 npx playwright test e2e/coveredChatApp.spec.ts
+ */
+
+type ChatFrame = {id: number, active: boolean, opacity: number, hidden: boolean};
+type Frame = {t: number, chats: ChatFrame[]};
+
+test.describe('a chat another one is opened over', () => {
+  test.skip(!process.env.PLAYWRIGHT_BASE_URL, 'needs an authorized preview (PLAYWRIGHT_BASE_URL)');
+
+  test.use({viewport: {width: 1280, height: 800}});
+
+  test('is not drawn once the other is in, and is back as it was', async({page}) => {
+    test.setTimeout(4 * 60_000);
+    await openChatList(page, {query: '?noSharedWorker=1', minRows: 2});
+    const peerIds = await findChats(page);
+    expect(peerIds.length, 'two chats with some history in the recent chats of this account').toBe(2);
+    const [under, over] = peerIds;
+
+    await open(page, under);
+    await page.evaluate(async() => {
+      const {bubbles} = (window as any).appImManager.chat;
+      const container = bubbles.scrollable.container as HTMLElement;
+      container.scrollTop = Math.max(0, container.scrollTop - 200);
+      for(let i = 0; i < 20; ++i) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        if(!bubbles.getHistoryTopPromise) break;
+        await bubbles.getHistoryTopPromise.catch((): void => {});
+      }
+    });
+    const inView = await anchor(page);
+    expect(inView, 'a message in view').toBeTruthy();
+
+    const forward = await record(page, async() => {
+      await (window as any).appImManager.setInnerPeer({peerId: (window as any).__over});
+    }, over);
+    expect(hiddenEarly(forward), 'a frame where a chat was hidden before it had faded').toBeUndefined();
+    expect(chatIn(forward[forward.length - 1], 0).hidden, 'nothing of the covered chat is styled or drawn').toBe(true);
+
+    const back = await record(page, async() => {
+      (window as any).appImManager.setPeer({});
+    });
+    expect(hiddenEarly(back), 'a frame where a chat was hidden before it had faded').toBeUndefined();
+    const shown = back.map((frame) => chatIn(frame, 0)).filter((chat) => chat.active);
+    expect(shown.length, 'the chat gone back to is shown').toBeGreaterThan(0);
+    expect(shown.find((chat) => chat.hidden), 'a frame where the chat gone back to was shown undrawn').toBeUndefined();
+    expect(await page.evaluate(() => (window as any).appImManager.chat.peerId)).toBe(under);
+    expect(await anchor(page, inView.mid), 'the message in view stands where it stood').toEqual(inView);
+  });
+
+  test('turned back to midway, neither chat is hidden before it has faded', async({page}) => {
+    test.setTimeout(4 * 60_000);
+    await openChatList(page, {query: '?noSharedWorker=1', minRows: 2});
+    const [under, over] = await findChats(page);
+    expect(over, 'two chats with some history in the recent chats of this account').toBeTruthy();
+    await open(page, under);
+    // The crossing is slowed down, for the turn back to be in the middle of it whatever the main thread is busy with
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Animation.enable');
+    await cdp.send('Animation.setPlaybackRate', {playbackRate: 0.25});
+
+    const frames = await record(page, async() => {
+      const appImManager = (window as any).appImManager;
+      appImManager.setInnerPeer({peerId: (window as any).__over});
+      await new Promise<void>((resolve) => {
+        const check = () => appImManager.chats[1]?.container.classList.contains('active') ? resolve() : requestAnimationFrame(check);
+        check();
+      });
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      appImManager.setPeer({});
+    }, over);
+    expect(frames.some((frame) => frame.chats.length > 1 && chatIn(frame, 1).active), 'the chat over it came in').toBe(true);
+    expect(hiddenEarly(frames), 'a frame where a chat was hidden before it had faded').toBeUndefined();
+    expect(chatIn(frames[frames.length - 1], 0), 'the chat turned back to is shown').toMatchObject({active: true, hidden: false});
+  });
+});
+
+function hiddenEarly(frames: Frame[]) {
+  return frames.find((frame) => frame.chats.some((chat) => chat.hidden && chat.opacity > 0.05));
+}
+
+function chatIn(frame: Frame, id: number) {
+  return frame.chats.find((chat) => chat.id === id);
+}
+
+async function findChats(page: Page): Promise<number[]> {
+  return page.evaluate(async() => {
+    const appImManager = (window as any).appImManager;
+    const {managers} = appImManager;
+    const {dialogs} = await managers.dialogsStorage.getDialogs({filterId: 0, limit: 30});
+    const found: number[] = [];
+    for(const {peerId} of dialogs) {
+      if(await managers.appPeersManager.isForum(peerId) || await managers.appPeersManager.isBotforum(peerId)) {
+        continue;
+      }
+
+      const result = await managers.appMessagesManager.getHistory({peerId, limit: 40}).catch((): undefined => undefined);
+      if((result?.history?.length || 0) >= 40 && found.push(peerId) === 2) {
+        break;
+      }
+    }
+
+    return found;
+  });
+}
+
+async function open(page: Page, peerId: number) {
+  await openChat(page, peerId);
+  await page.waitForTimeout(1000);
+}
+
+async function anchor(page: Page, mid?: string) {
+  return page.evaluate((mid) => {
+    const {bubbles} = (window as any).appImManager.chat;
+    const viewport = (bubbles.scrollable.container as HTMLElement).getBoundingClientRect();
+    const list = [...(bubbles.chatInner as HTMLElement).querySelectorAll<HTMLElement>('.bubble[data-mid]')];
+    const bubble = mid ? list.find((bubble) => bubble.dataset.mid === mid) : list.find((bubble) => {
+      const rect = bubble.getBoundingClientRect();
+      return rect.top >= viewport.top && rect.bottom <= viewport.bottom;
+    });
+    return bubble && {mid: bubble.dataset.mid, top: Math.round(bubble.getBoundingClientRect().top - viewport.top)};
+  }, mid);
+}
+
+async function record(page: Page, action: () => Promise<void>, over?: number): Promise<Frame[]> {
+  return page.evaluate(async({action, over}) => {
+    const w = window as any;
+    w.__over = over;
+    const ids: Map<HTMLElement, number> = w.__chatIds ??= new Map(w.appImManager.chats.map((chat: any, i: number) => [chat.container, i]));
+    const frames: Frame[] = [];
+    const t0 = performance.now();
+    let done = false;
+    const sample = () => {
+      const chats = [...document.querySelectorAll<HTMLElement>('.chats-container > .chat')].map((container) => {
+        if(!ids.has(container)) ids.set(container, ids.size);
+        const style = getComputedStyle(container);
+        return {
+          id: ids.get(container),
+          active: container.classList.contains('active'),
+          opacity: +style.opacity,
+          hidden: style.contentVisibility === 'hidden'
+        };
+      });
+      frames.push({t: Math.round(performance.now() - t0), chats});
+      if(!done) requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+    await new Function(`return (${action})()`)();
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    done = true;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    return frames;
+  }, {action: action.toString(), over});
+}

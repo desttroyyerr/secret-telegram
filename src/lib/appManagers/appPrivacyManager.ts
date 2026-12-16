@@ -1,0 +1,236 @@
+import {InputPrivacyKey, InputPrivacyRule, PrivacyRule, PrivacyKey, GlobalPrivacySettings, AccountSetContentSettings, AccountContentSettings} from '@layer';
+import isSensitiveContentBlocked from '@helpers/isSensitiveContentBlocked';
+import convertInputKeyToKey from '@helpers/string/convertInputKeyToKey';
+import {AppManager} from '@appManagers/manager';
+import App from '@config/app';
+import Schema from '@lib/mtproto/schema';
+import noop from '@helpers/noop';
+import {IgnoredRestrictionReasons, makeIgnoredRestrictionReasons, SENSITIVE_RESTRICTION_REASON} from '@helpers/restrictions';
+import forgetFailedRequest from '@helpers/forgetFailedRequest';
+import createSerializedQueue, {SerializedQueue} from '@helpers/createSerializedQueue';
+
+function keepAnswer<T>(request: Promise<T>, kept: T | Promise<T>, answer: T, keep: (answer: T) => void): T | Promise<T> {
+  if(kept && kept !== request) {
+    return kept;
+  }
+
+  keep(answer);
+  return answer;
+}
+
+export class AppPrivacyManager extends AppManager {
+  private privacy: Partial<{
+    [key in PrivacyKey['_']]: PrivacyRule[] | Promise<PrivacyRule[]>
+  }> = {};
+  // * the saves of a key reach the server one after another, whichever screen made them, and are answered in that
+  // * order: an earlier one answered after a later one cached its older rules for good (tdesktop calls the earlier
+  // * save off as it sends the next one, `Api::UserPrivacy::save`)
+  private privacySaves: Partial<{
+    [key in PrivacyKey['_']]: SerializedQueue
+  }> = {};
+
+  private appConfigIgnoredReasons: string[];
+  private contentSettings: AccountContentSettings;
+  private ignoredRestrictionReasons: IgnoredRestrictionReasons = new Set();
+  private needAgeVerification: boolean;
+  private contentSettingsVersion = 0;
+  private contentSettingsRequest = 0;
+  private contentSettingsAnswered = 0;
+
+  protected after() {
+    this.apiUpdatesManager.addMultipleEventsListeners({
+      updatePrivacy: (update) => {
+        const key = update.key._;
+        this.privacy[key] = update.rules;
+        this.rootScope.dispatchEvent('privacy_update', update);
+      }
+    });
+
+    // Preloaded so the chat-open gift-button check resolves synchronously (acknowledged pattern)
+    this.rootScope.addEventListener('user_auth', () => {
+      this.getContentSettings(true);
+      this.getGlobalPrivacySettings();
+    });
+
+    this.rootScope.addEventListener('app_config', (appConfig) => {
+      this.appConfigIgnoredReasons = appConfig.ignore_restriction_reasons;
+      this.needAgeVerification = !!appConfig.need_age_video_verification;
+      this.refreshIgnoredRestrictionReasons();
+
+      const sensitiveIgnored = !!appConfig.ignore_restriction_reasons?.includes(SENSITIVE_RESTRICTION_REASON);
+      if(this.contentSettings && !!this.contentSettings.pFlags.sensitive_enabled !== sensitiveIgnored) {
+        this.getContentSettings(true);
+      }
+    });
+
+    this.appStateManager.getState().then((state) => {
+      this.contentSettings ??= state.accountContentSettings?.value;
+      this.refreshIgnoredRestrictionReasons();
+    });
+  }
+
+  public setPrivacy(inputKey: InputPrivacyKey['_'], rules: InputPrivacyRule[]) {
+    const privacyKey: PrivacyKey['_'] = convertInputKeyToKey(inputKey);
+    const saves = this.privacySaves[privacyKey] ??= createSerializedQueue();
+    return saves.enqueue(() => this.apiManager.invokeApi('account.setPrivacy', {
+      key: {
+        _: inputKey
+      },
+      rules
+    }).then((privacyRules) => {
+      this.appUsersManager.saveApiUsers(privacyRules.users);
+      this.appChatsManager.saveApiChats(privacyRules.chats);
+
+      // Publish the returned rules. The submitted rules contain input users that settings screens cannot read.
+      this.apiUpdatesManager.processLocalUpdate({
+        _: 'updatePrivacy',
+        key: {
+          _: privacyKey
+        },
+        rules: privacyRules.rules
+      });
+
+      return privacyRules.rules;
+    }));
+  }
+
+  public getPrivacy(inputKey: InputPrivacyKey['_']) {
+    const privacyKey: PrivacyKey['_'] = convertInputKeyToKey(inputKey) as any;
+    const rules = this.privacy[privacyKey];
+    if(rules) {
+      return Promise.resolve(rules);
+    }
+
+    const promise: Promise<PrivacyRule[]> = this.privacy[privacyKey] = forgetFailedRequest(this.apiManager.invokeApi('account.getPrivacy', {
+      key: {
+        _: inputKey
+      }
+    }).then((privacyRules) => {
+      this.appUsersManager.saveApiUsers(privacyRules.users);
+      this.appChatsManager.saveApiChats(privacyRules.chats);
+
+      return keepAnswer(promise, this.privacy[privacyKey], privacyRules.rules, (rules) => this.privacy[privacyKey] = rules);
+    }), () => this.privacy[privacyKey], () => delete this.privacy[privacyKey]);
+
+    return promise;
+  }
+
+  private globalPrivacy: GlobalPrivacySettings | Promise<GlobalPrivacySettings>;
+  private globalPrivacySaves = createSerializedQueue();
+
+  public getGlobalPrivacySettings() {
+    // Must return synchronously when cached: the chat input's acknowledged check relies on it
+    if(this.globalPrivacy && !(this.globalPrivacy instanceof Promise)) {
+      return this.globalPrivacy;
+    }
+    if(this.globalPrivacy) return this.globalPrivacy;
+    const promise: Promise<GlobalPrivacySettings> = this.globalPrivacy = forgetFailedRequest(this.apiManager.invokeApi('account.getGlobalPrivacySettings').then((settings) => {
+      return keepAnswer(promise, this.globalPrivacy, settings, (answer) => this.globalPrivacy = answer);
+    }), () => this.globalPrivacy, () => this.globalPrivacy = undefined);
+
+    return promise;
+  }
+
+  public setGlobalPrivacySettings(settings: GlobalPrivacySettings) {
+    return this.globalPrivacySaves.enqueue(() => this.saveGlobalPrivacySettings(settings));
+  }
+
+  public setGlobalPrivacyFlags(pFlags: Partial<GlobalPrivacySettings['pFlags']>) {
+    return this.globalPrivacySaves.enqueue(async() => {
+      // Read the other fields inside the queue so this write preserves the settings saved by earlier queued writes.
+      const settings = await this.getGlobalPrivacySettings();
+      return this.saveGlobalPrivacySettings({...settings, pFlags: {...settings.pFlags, ...pFlags}});
+    });
+  }
+
+  private saveGlobalPrivacySettings(settings: GlobalPrivacySettings) {
+    return this.apiManager.invokeApi('account.setGlobalPrivacySettings', {settings}).then((updated) => {
+      this.globalPrivacy = updated;
+      this.rootScope.dispatchEvent('global_privacy_update', updated);
+      return updated;
+    });
+  }
+
+  public getContentSettings(overwrite?: boolean) {
+    return this.appStateManager.getSomethingCached({
+      key: 'accountContentSettings',
+      defaultValue: {
+        _: 'account.contentSettings',
+        pFlags: {}
+      },
+      getValue: () => {
+        const version = this.contentSettingsVersion;
+        const request = ++this.contentSettingsRequest;
+        return this.apiManager.invokeApi('account.getContentSettings').then((settings): undefined => {
+          if(version !== this.contentSettingsVersion || request < this.contentSettingsAnswered) {
+            return;
+          }
+
+          // * cached here, in the same turn as the check: a write deferred to later could land over an accepted switch
+          this.contentSettingsAnswered = request;
+          this.setLocalContentSettings(settings);
+          this.appStateManager.pushToState('accountContentSettings', {value: settings, timestamp: Date.now()});
+        });
+      },
+      overwrite
+    });
+  }
+
+  public async setContentSettings(settings: AccountSetContentSettings) {
+    await this.apiManager.invokeApi('account.setContentSettings', settings);
+
+    const pFlags = {...this.contentSettings?.pFlags};
+    if(settings.sensitive_enabled) pFlags.sensitive_enabled = true;
+    else delete pFlags.sensitive_enabled;
+
+    ++this.contentSettingsVersion;
+    this.setLocalContentSettings({_: 'account.contentSettings', ...this.contentSettings, pFlags});
+    this.appStateManager.pushToState('accountContentSettings', {value: this.contentSettings, timestamp: Date.now()});
+    Promise.all([this.apiManager.getAppConfig(true), this.getContentSettings(true)]).catch(noop);
+  }
+
+  private setLocalContentSettings(settings: AccountContentSettings) {
+    this.contentSettings = settings;
+    this.refreshIgnoredRestrictionReasons();
+  }
+
+  private refreshIgnoredRestrictionReasons() {
+    this.ignoredRestrictionReasons = makeIgnoredRestrictionReasons(this.appConfigIgnoredReasons, this.contentSettings);
+  }
+
+  /** Only server settings can authorize sensitive content. Local preferences are editable. */
+  public isSensitiveBlocked(settings: AccountContentSettings) {
+    return isSensitiveContentBlocked(!!settings.pFlags.sensitive_can_change, this.needAgeVerification);
+  }
+
+  public getIgnoredRestrictionReasons() {
+    return this.ignoredRestrictionReasons;
+  }
+
+  public async notifyAgeVerified() {
+    await this.appStateManager.pushToState('ageVerification', {
+      date: new Date().toISOString(),
+      layer: Schema.layer,
+      clientVersion: App.versionFull
+    });
+    await this.setContentSettings({sensitive_enabled: true});
+  }
+
+  public async getDefaultAutoDeletePeriod() {
+    const result = await this.apiManager.invokeApi('messages.getDefaultHistoryTTL');
+    return result.period;
+  }
+
+  public async setDefaultAutoDeletePeriod(period: number) {
+    return this.apiManager.invokeApi('messages.setDefaultHistoryTTL', {period});
+  }
+
+  public async setAutoDeletePeriodFor(peerId: PeerId, period: number) {
+    const updates = await this.apiManager.invokeApi('messages.setHistoryTTL', {
+      peer: this.appPeersManager.getInputPeerById(peerId),
+      period
+    });
+
+    this.apiUpdatesManager.processUpdateMessage(updates);
+  }
+}

@@ -1,0 +1,39 @@
+/*
+ * https://github.com/morethanwords/tweb
+ * Copyright (C) 2019-2021 Eduard Kuzmenko
+ * https://github.com/morethanwords/tweb/blob/master/LICENSE
+ */
+
+.description {
+  margin-top: .375rem;
+  padding-inline: 1rem;
+  text-align: center;
+  color: var(--secondary-text-color);
+  font-size: var(--font-size-15);
+  line-height: var(--line-height-15);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.table {
+  margin-inline: auto;
+}
+
+.tableCell {
+  background-color: var(--surface-color);
+}
+
+.tableKey {
+  background-color: var(--background-color);
+}
+
+.owner {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  color: var(--primary-color);
+
+  :global(.avatar) {
+    flex-shrink: 0;
+  }
+}

@@ -1,0 +1,34 @@
+@use "../shared" as *;
+
+.emoji-helper {
+  height: 50px;
+  padding: .25rem 0 !important;
+
+  > .scrollable {
+    position: relative;
+    width: auto;
+  }
+
+  .super-emojis {
+    display: block;
+    white-space: nowrap;
+    
+    &:before,
+    &:after {
+      display: inline-block;
+      content: " ";
+      width: .25rem;
+    }
+  }
+
+  .super-emoji:not(.active) {
+    @include hover() {
+      background: none;
+    }
+  }
+
+  .super-emoji.active {
+    background-color: var(--primary-color) !important;
+    border-radius: var(--border-radius);
+  }
+}

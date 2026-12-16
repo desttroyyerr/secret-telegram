@@ -1,0 +1,72 @@
+.Container,
+.Layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.Slot {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+
+  &.IsPattern {
+    background-color: #000;
+  }
+
+  &.IsTinted {
+    // a black backdrop under the gradient's 30-50% opacity collapses tinted to just black
+    background-color: var(--body-background-color, #000);
+  }
+
+  &.IsImage {
+    background-color: #000;
+  }
+}
+
+.SlotActive {
+  opacity: 1;
+}
+
+.SlotFade {
+  transition: opacity .2s ease;
+}
+
+.SlotCrossfadeForwards {
+  transition: opacity var(--transition-standard-in);
+}
+
+.SlotCrossfadeBackwards {
+  transition: opacity var(--transition-standard-out);
+}
+
+.CanvasCommon {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: var(--opacity-max, 1);
+}
+
+.GradientCanvas {
+  height: 150%;
+  top: -25%;
+}
+
+.Blend {
+  mix-blend-mode: soft-light;
+}
+
+// The source pattern is black on transparent. Invert it so soft-light draws light marks on the dark gradient as on Android.
+.DarkPatternInvert {
+  filter: invert(1);
+}
+
+.GiftModel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: .5;
+}

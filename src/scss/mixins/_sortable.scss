@@ -1,0 +1,9 @@
+@use "animationLevel" as *;
+
+@mixin sortable-item-transition() {
+  .is-reordering & {
+    @include animation-level(2) {
+      transition: transform var(--transition-standard-in);
+    }
+  }
+}

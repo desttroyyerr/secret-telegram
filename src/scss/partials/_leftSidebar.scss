@@ -1,0 +1,1465 @@
+@use "../shared" as *;
+
+@property --chatlist-overlay-height {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+// Keep this non-inheriting so each frame of the stories fold restyles its consumers without restyling the chat rows inside them.
+@property --stories-scrolled {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 92px;
+}
+
+:root {
+  --sidebar-collapsed-width: 80px;
+}
+
+#column-left {
+  display: flex;
+  flex-direction: column;
+
+  // Width is owned by JS: helpers/updateColumnWidths.ts sets --left-column-visual-width.
+  flex: var(--left-column-visual-width) 1 auto;
+  width: var(--left-column-visual-width);
+
+  overflow: hidden;
+  border-radius: var(--main-column-border-radius);
+  box-shadow: var(--column-box-shadow);
+  z-index: 1;
+  margin-block: var(--page-chats-padding);
+  margin-inline-start: calc(var(--page-chats-padding) + var(--folders-sidebar-offset));
+
+  // Icon-only search affordance for the collapsed sidebar; visibility is owned by JS (`.is-visible`, sidebarLeft/index.ts), SCSS only reads the class.
+  .sidebar-header-search-trigger {
+    display: none;
+
+    &.is-visible {
+      display: flex;
+      flex: 0 0 auto;
+      width: 2.5rem;
+      margin-inline-start: .75rem;
+    }
+  }
+
+  // A floating forum stays mounted while its management tabs are open: out of the hit-testing layer, so the selected slider tab gets pointer and keyboard.
+  &.has-real-tabs .topics-container.is-floating {
+    transform: translateX(calc(100% * var(--reflect)));
+    pointer-events: none;
+  }
+
+  .chatlist-selection-header {
+    position: absolute;
+    top: 0;
+    inset-inline: 0;
+    z-index: 4;
+    background-color: var(--surface-color);
+    opacity: 0;
+    pointer-events: none;
+
+    @include animation-level(1) {
+      transition: opacity .2s ease-in-out;
+    }
+
+    &.is-visible.forwards {
+      opacity: 1;
+      pointer-events: all;
+    }
+  }
+
+  .main-search-sidebar-header,
+  .chatlist-selection-header {
+    box-sizing: border-box;
+    padding-top: .5rem;
+  }
+
+  .main-search-sidebar-header {
+    transition: background-color var(--transition-standard-in), opacity var(--transition-standard-in);
+    opacity: 1;
+
+    .has-vertical-folders & {
+      --header-padding-inline-start: .5rem;
+      padding-inline: var(--header-padding-inline-start) 1rem;
+    }
+  }
+
+  @include respond-to(no-floating-left-sidebar) {
+    body.has-folders-sidebar & {
+      .item-main {
+        --stories-additional-offset: -47px;
+      }
+    }
+  }
+
+  &.is-collapsed {
+    // Smooth pop-out when a tab / search / forum opens, only in collapsed mode (the resize handle's live drag stays instant
+    // via `body.resizing-left-sidebar`); duration and curve match the slider tab's own translate transition so the two arrive
+    // in lockstep.
+    transition: width var(--transition-standard-in);
+
+    body.resizing-left-sidebar &,
+    body:not(.animation-level-2) & {
+      transition: none;
+    }
+
+    .item-main,
+    .item-secondary {
+      width: var(--default-column-width);
+    }
+
+    .connection-status-bottom {
+      width: var(--sidebar-collapsed-width);
+    }
+
+    #chatlist-container {
+      .connection-status-bottom {
+        --stories-scrolled: 92px !important;
+      }
+
+      .chatlist {
+        padding: 0;
+      }
+
+      .virtual-chatlist {
+        margin: 0 !important;
+      }
+
+      .loading-dialog-skeleton {
+        padding-inline-start: 13px;
+      }
+
+      .chatlist-chat {
+        padding-inline-end: 0;
+        border-radius: 0;
+        .row-media-bigger {
+          inset-inline-start: 13px !important;
+        }
+        .row-row {
+          display: none;
+        }
+      }
+    }
+
+    // Burger in collapsed mode. With the folders sidebar it takes the search trigger's slot (hidden via `display: none`, not
+    // `width: 0`, so no layout state animates). Without it, a narrow column with nothing open floats it at a fixed offset over
+    // the chatlist.
+    .left-sidebar-burger {
+      body.has-folders-sidebar & {
+        &:not(.is-visible) {
+          display: none;
+        }
+
+        &.is-visible {
+          margin-inline-start: .75rem;
+        }
+      }
+    }
+
+    body:not(.has-folders-sidebar) & .left-sidebar-burger {
+      margin-inline-start: calc((var(--sidebar-collapsed-width) - 2.5rem) / 2 - var(--header-padding-inline-start, 1rem));
+    }
+
+    #new-menu {
+      display: none !important;
+    }
+
+    .btn-update {
+      position: fixed !important;
+      inset-inline-start: calc(var(--page-chats-padding) + 12px) !important;
+      z-index: 4;
+    }
+
+    .item-main .stories-list {
+      display: none;
+    }
+
+    .topics-container.is-floating {
+      .sidebar-content,
+      .sidebar-header {
+        width: calc(var(--default-column-width) - var(--offset) - 1px);
+      }
+    }
+
+    &:not(.has-real-tabs) {
+      .topics-container {
+        transform: translateX(0) !important;
+      }
+    }
+
+    &.can-menu-have-z-index:not(.has-open-tabs) {
+      body:not(.has-folders-sidebar) & {
+        .left-sidebar-burger {
+          z-index: 4;
+        }
+      }
+    }
+
+    &.force-hide-menu {
+      body:not(.has-folders-sidebar) & {
+        .btn-menu {
+          display: none;
+        }
+      }
+    }
+
+    // Hide wide header contents while the column is narrow: listed explicitly so the search trigger's own visibility (JS,
+    // `.is-visible`) stays untouched.
+    &:not(.has-open-tabs),
+    &.force-hide-search {
+      .main-search-sidebar-header {
+        .input-search,
+        .sidebar-news-button,
+        .sidebar-emoji-status,
+        .sidebar-lock-button {
+          display: none;
+        }
+      }
+    }
+
+    &:not(.has-open-tabs),
+    &.force-hide-large-content {
+      .sidebar-left-contacts-section {
+        display: none;
+      }
+      .empty-placeholder {
+        display: none;
+      }
+    }
+
+    &.has-open-tabs,
+    &.force-fixed {
+      z-index: 3;
+
+      .btn-update {
+        display: none;
+      }
+    }
+
+    &.force-chatlist-thin {
+      #chatlist-container .chatlist {
+        width: var(--sidebar-collapsed-width);
+      }
+    }
+
+    &.has-forum-open {
+      body.has-folders-sidebar & {
+        .main-search-sidebar-header {
+          pointer-events: none;
+          opacity: 0;
+        }
+      }
+    }
+  }
+
+  @include respond-to(handhelds) {
+    // Let the parent grid (`#main-columns`, `grid-template-columns: 100%`) stretch this item, so with both inline margins it
+    // fits the viewport without overflowing past the right edge.
+    width: auto;
+    max-width: none;
+    margin-inline-end: var(--page-chats-padding);
+
+    body:not(.is-left-column-shown) & {
+      transform: translate3d(calc(-25vw * var(--reflect)), 0, 0);
+      opacity: 0;
+    }
+  }
+
+  @include respond-to(floating-left-sidebar) {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    inset-inline-start: 0;
+    transform: translate3d(calc(#{$column-center-floating-shift} * -1 * var(--reflect)), 0, 0);
+    transition: transform var(--layer-transition);
+
+    @include animation-level-below(2) {
+      transition: none;
+    }
+
+    body.is-left-column-shown & {
+      transform: translateZ(0);
+    }
+  }
+
+  @include respond-to(until-floating-left-sidebar) {
+    flex: var(--left-column-visual-width) 2 auto;
+  }
+
+  .item-main .menu-horizontal {
+    &-scrollable {
+      z-index: 2;
+      flex: 0 0 auto;
+      position: relative;
+    }
+
+    &-div {
+      justify-content: flex-start;
+      z-index: 0;
+
+      &-item {
+        min-width: 3rem;
+      }
+    }
+  }
+
+  .chatlist-overlay {
+    position: absolute;
+    top: 0;
+    inset-inline: 0;
+    // above anything the list lifts (a row being dragged, the checkbox of a selected one): the list scrolls under this panel
+    z-index: 3;
+  }
+
+  .chatlist-cover {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    background-color: var(--surface-color);
+    pointer-events: none;
+  }
+
+  .folders-tabs {
+    &-scrollable {
+      margin: .5rem;
+      box-shadow: var(--section-box-shadow-big);
+      display: none;
+
+      .has-horizontal-folders & {
+        display: block;
+      }
+
+      .menu-horizontal-div {
+        color: var(--primary-text-color);
+      }
+
+      .menu-horizontal-div-item:not(.active) {
+        @include font-weight-450();
+
+        .badge {
+          -webkit-text-stroke: 0;
+        }
+      }
+    }
+
+    &-gradient {
+      --alpha: 1 !important;
+      height: 100%;
+
+      &-container {
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+      }
+    }
+  }
+
+  .item-main {
+    --offset-top: 0;
+    background-color: var(--surface-color);
+
+    .input-search {
+      .selector-user {
+        --selector-user-size: 32px;
+        position: absolute !important;
+        inset-inline-start: 6px;
+        top: 6px;
+        z-index: 2; // * over the field, which follows it for the focus order
+        margin-inline-start: 0;
+      }
+
+      &.is-picked {
+        .input-search-input {
+          padding-inline-start: calc(var(--paddingLeft) + 8px - var(--border-width));
+        }
+
+        .input-search-icon {
+          --max-opacity: 0;
+        }
+      }
+
+      &.is-picked-twice {
+        .is-first {
+          width: 30px;
+        }
+
+        .is-last {
+          inset-inline-start: 2.5rem;
+        }
+      }
+    }
+
+    .sidebar-emoji-status {
+      width: 2.5rem;
+      height: 2.5rem;
+      flex: 0 0 auto;
+      color: var(--primary-color);
+
+      &-emoji {
+        position: relative;
+        width: 1.5rem;
+        height: 1.5rem;
+      }
+    }
+
+    .search-helper {
+      display: flex;
+      margin-inline-start: .625rem;
+      align-items: center;
+
+      .selector-user {
+        display: flex;
+        margin-inline-end: .375rem;
+
+        @include hover() {
+          background-color: var(--light-primary-color);
+        }
+
+        &-avatar-close {
+          display: none !important;
+        }
+      }
+    }
+  }
+
+  #chatlist-container {
+    max-height: 100%;
+    position: relative;
+    background-color: var(--surface-color);
+  }
+
+  #folders-container {
+    position: relative;
+    flex: 1 1 auto;
+
+    &.is-list-held {
+      visibility: hidden;
+
+      .dialogs-placeholder-canvas {
+        visibility: visible;
+      }
+    }
+
+    .folders-scrollable {
+      background-color: transparent;
+      position: absolute;
+      border-bottom: none !important;
+      transition: transform var(--tabs-transition);
+      padding-top: var(--chatlist-overlay-height, 0);
+
+      .has-pending-suggestion &,
+      .has-unconfirmed-authorization &,
+      .has-horizontal-folders & {
+        border-top: none !important;
+      }
+
+      &.active { // fix safari 14.0.2 scrollHeight
+        display: block;
+      }
+    }
+
+    .has-horizontal-folders & {
+      height: calc(100% - var(--scrollable-size));
+
+      .dialogs-placeholder-canvas {
+        top: .5rem;
+      }
+    }
+  }
+
+  .dialogs-placeholder-canvas {
+    position: absolute;
+    top: 0;
+    z-index: 2;
+  }
+
+  .sidebar-slider {
+    height: 100%;
+  }
+
+  .item-main .sidebar-content {
+    justify-content: center;
+
+    .btn-corner {
+      &:not(.menu-open) .animated-button-icon-icon-first,
+      &.menu-open .animated-button-icon-icon-last {
+        visibility: visible;
+        @include animation-level-icon-in();
+      }
+
+      @include respond-to(handhelds) {
+        --size: 54px;
+        bottom: 14px;
+        inset-inline-end: 14px;
+
+        position: fixed !important;
+        z-index: 1;
+      }
+
+      &:not(.is-hidden) {
+        transform: translateZ(0);
+
+        :where(.a11y) & {
+          visibility: visible;
+        }
+      }
+    }
+  }
+
+  .connection-status-bottom {
+    --offset-top: 92px;
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background-color: var(--surface-color);
+    transform: translateY(calc(var(--offset-top) - var(--stories-scrolled, 92px)));
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+
+    @include animation-level(2) {
+      transition: transform var(--transition-standard-in);
+    }
+  }
+}
+
+.sidebar-left-overlay {
+  opacity: 0;
+  pointer-events: none;
+
+  position: fixed;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+
+  z-index: 3;
+
+  background-color: rgba(0, 0, 0, 0.3);
+  transition: opacity .4s;
+
+  // a `:has()` down a chain of children: `html:has(#column-left…)` searched the whole document on every restyle, and it is
+  // on every node inserted anywhere, ~0.6 ms each, 28 ms a chat opened
+  @include respond-to(no-floating-left-sidebar) {
+    body:has(> #page-chats > #main-columns > #column-left.is-collapsed.has-open-tabs) &:not(.force-hide) {
+      opacity: 1;
+      pointer-events: initial;
+    }
+  }
+}
+
+.sidebar-tools-submenu {
+  min-width: 200px;
+}
+
+.sidebar-left-common {
+  .archived-count {
+    justify-self: flex-end;
+    margin-inline-start: .625rem;
+
+    html.is-mobile & {
+      margin-inline-end: .375rem;
+    }
+
+    @include respond-to(handhelds) {
+      font-weight: var(--font-weight-bold);
+    }
+  }
+
+  // Holds the burger / back-button / state icon at the start of .main-search-sidebar-header. Width/opacity animate only when
+  // nothing else is to the left of the input when the burger appears (JS captures that as `.appear-animated`), so the
+  // instant collapsed-mode swap stays out of the way.
+  .left-sidebar-burger {
+    position: relative;
+    width: 2.5rem;
+    height: 2.5rem;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    @include respond-to(no-floating-left-sidebar) {
+      body.has-folders-sidebar & {
+        width: 0;
+        opacity: 0;
+        overflow: hidden;
+        pointer-events: none;
+        margin-inline-start: 0;
+
+        &.is-visible {
+          width: 2.5rem;
+          opacity: 1;
+          overflow: initial;
+          pointer-events: initial;
+          margin-inline-start: .5rem;
+        }
+      }
+    }
+
+    .btn-icon {
+      visibility: hidden;
+      opacity: 0;
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      z-index: 2;
+      margin: 0;
+
+      &.is-visible {
+        opacity: 1;
+        visibility: visible;
+      }
+    }
+
+    @include respond-to(handhelds) {
+      .btn-menu {
+        margin-top: -.25rem;
+      }
+    }
+  }
+
+  // The burger animates in and out when no other button sits where it appears (in practice the expanded sidebar). Decided in
+  // JS via `.appear-animated`: a structural check would race the Solid effect that removes the trigger's `.is-visible`. The
+  // class persists across the open lifetime, so the close transition runs too.
+  .left-sidebar-burger.appear-animated {
+    @include animation-level-transition(width 0.12s, opacity 0.12s, margin-inline-start 0.12s);
+  }
+
+  .sidebar-tools-button {
+    width: 100%;
+    position: relative;
+
+    &-notifications {
+      position: absolute;
+      inset-inline-end: -4px;
+      top: -2px;
+      font-size: 12px;
+    }
+
+    .btn-menu {
+      min-width: 200px;
+      max-height: calc(var(--100vh-inset) - 3.75rem);
+
+      &-item {
+        --padding-right: .375rem;
+
+        .is-mobile & {
+          --padding-right: .75rem;
+
+          .btn-menu-item-text {
+            margin-inline-end: .75rem;
+          }
+        }
+      }
+    }
+  }
+
+  .btn-menu-account-item {
+    .badge {
+      font-size: 12px;
+      color: var(--badge-text-color) !important;
+      background-color: var(--primary-color) !important;
+      height: 20px;
+      display: inline-flex;
+      margin-inline-start: 1rem;
+    }
+  }
+}
+
+#folders-sidebar {
+  .sidebar-tools-button-notifications {
+    top: .5rem;
+    inset-inline-end: .75rem;
+    pointer-events: none;
+  }
+}
+
+#search-container {
+  display: flex;
+  top: var(--offset-top) !important;
+  background-color: var(--background-color);
+  flex-direction: column;
+  width: 100%;
+  max-height: 100%;
+  height: 100%;
+  overflow: hidden;
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+
+  .search-super {
+    --super-offset: 1rem;
+    --super-height: calc(var(--100vh-inset) - #{$header-height} - var(--super-offset));
+    top: 1rem;
+
+    &-tabs-scrollable {
+      flex: 0 0 auto;
+
+      .menu-horizontal-div-item {
+        flex: 1 0 auto !important;
+      }
+    }
+
+    &-content-music {
+      .audio:not(.audio-show-progress) {
+        .audio-time, 
+        .audio-description:before {
+          display: none;
+        }
+      }
+    }
+
+    .preloader {
+      height: 100%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+    }
+  }
+
+  .scrollable-y {
+    position: relative;
+    flex: 1 1 auto;
+  }
+
+  .search-helper-leaving {
+    position: absolute;
+    inset-block: 0;
+    inset-inline: 0;
+    min-width: max-content;
+    pointer-events: none;
+  }
+
+  .search-helper .crossfade-leaving {
+    display: flex;
+    align-items: center;
+  }
+}
+
+.chat-folders-container,
+.edit-folder-container {
+  .sticker-container {
+    width: 86px;
+    height: 86px;
+    margin: .5rem auto 1rem;
+    flex: 0 0 auto;
+    position: relative;
+  }
+
+  .caption {
+    text-align: center;
+    color: var(--secondary-text-color);
+    font-size: var(--font-size-14);
+    line-height: var(--line-height-14);
+    max-width: 20rem;
+    margin: 0 auto;
+  }
+}
+
+.shared-folder-container {
+  .sticker-container {
+    margin-bottom: .375rem;
+  }
+}
+
+.edit-folder-container {
+  .caption {
+    margin-bottom: 18px;
+  }
+
+  @include respond-to(handhelds) {
+    .input-wrapper {
+      width: 100%;
+      padding: 0 16px;
+    }
+  }
+}
+
+.folder-categories {
+  .checkbox-field {
+    position: absolute;
+    inset-inline-end: 1.125rem !important;
+  }
+}
+
+.included-chatlist-container {
+  .chatlist-chat {
+    padding-inline-end: 3.5rem !important;
+  }
+}
+
+#chats-archived-container {
+  .stories-list {
+    position: absolute;
+    top: 56px;
+    left: 0;
+    right: 0;
+  }
+
+  .sidebar-content {
+    transform: translateY(calc(92px - var(--stories-scrolled, 92px)));
+
+    @include animation-level(2) {
+      transition: transform var(--transition-standard-in);
+    }
+  }
+}
+
+.chat-folders-container {
+  .btn-control {
+    margin-bottom: 1rem;
+  }
+
+  // a folder's colour sits where the grip is until the grip shows up, as Android swaps them: at once, as the grip comes in on
+  // a transition of its own and one fading out under the other muddles the two
+  .chat-folder-color {
+    position: absolute;
+    top: 50%;
+    inset-inline-end: 1.125rem;
+    transform: translateY(-50%);
+    pointer-events: none;
+  }
+
+  .row-sortable {
+    @include hover() {
+      .chat-folder-color {
+        opacity: 0;
+      }
+    }
+  }
+}
+
+.two-step-verification {
+  background-color: var(--surface-color) !important;
+
+  .sidebar-left-section {
+    box-shadow: none !important;
+
+    &-caption {
+      text-align: center;
+      max-width: 342px;
+      margin-left: auto;
+      margin-right: auto;
+      margin-bottom: 1.125rem;
+    }
+  }
+
+  &-main {
+    .btn-primary + .btn-primary {
+      margin-top: .125rem !important;
+    }
+  }
+
+  .btn-primary:not(.btn-transparent) {
+    text-transform: uppercase;
+  }
+
+  .media-sticker-wrapper {
+    width: 168px;
+    height: 168px;
+    margin: .625rem auto 1.1875rem;
+  }
+
+  &-enter-password {
+    .media-sticker-wrapper {
+      margin: 1.125rem auto 1.8125rem;
+      width: 157px;
+      height: 157px;
+    }
+  }
+
+  &-forgot {
+    color: var(--secondary-text-color);
+    font-size: var(--font-size-13);
+    line-height: var(--line-height-13);
+
+    a { color: var(--primary-color); }
+  }
+
+  &-forgot-popup.popup {
+    --popup-min-width: 22.5rem;
+  }
+
+  &-hint {
+    .media-sticker-wrapper {
+      width: 160px;
+      height: 160px;
+      margin: .5rem auto 2.25rem;
+    }
+  }
+
+  &-email {
+    .media-sticker-wrapper {
+      width: 160px;
+      height: 160px;
+      margin: .5625rem auto 2.1875rem;
+    }
+  }
+
+  &-set {
+    .media-sticker-wrapper {
+      width: 160px;
+      height: 160px;
+      margin: 1rem auto 1.3125rem;
+
+      .lottie,
+      .lottie-vector {
+        left: .625rem;
+      }
+    }
+  }
+
+  .error-label {
+    font-size: var(--font-size-14);
+    margin-top: -1rem;
+    color: var(--danger-color);
+    margin-inline-start: 0.25rem;
+    height: 1lh;
+  }
+}
+
+.privacy-tab {
+  form {
+    padding-bottom: .0625rem;
+  }
+}
+
+.privacy-public-photo-remove {
+  .row-title {
+    color: var(--danger-color);
+  }
+
+  &.row-clickable {
+    @include hover-background-effect(red);
+  }
+
+  .row-media {
+    position: relative;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 50%;
+  }
+
+  &.is-uploading {
+    .row-media::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background-color: rgba(0, 0, 0, .45);
+      z-index: 2;
+    }
+
+    .preloader-container {
+      position: absolute;
+      inset: 0;
+      margin: auto;
+      width: 1.75rem;
+      height: 1.75rem;
+      z-index: 3;
+    }
+  }
+}
+
+.session-row {
+  .row-title {
+    font-weight: var(--font-weight-bold);
+  }
+
+  .row-title-right {
+    font-size: var(--font-size-12);
+    color: var(--secondary-text-color);
+    line-height: var(--line-height-12);
+  }
+
+  .row-midtitle,
+  .row-subtitle {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.range-setting-selector {
+  --option-width: 3px;
+  --option-height: 10px;
+  --background-color: var(--secondary-color);
+  padding: 1rem;
+
+  &-details {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 1rem;
+  }
+
+  &-name {
+    color: var(--primary-text-color);
+  }
+
+  &-value {
+    color: var(--secondary-text-color);
+  }
+
+  &-option {
+    color: var(--secondary-text-color);
+    font-size: var(--font-size-14);
+    position: absolute;
+    height: var(--option-height);
+    width: var(--option-width);
+    top: calc((var(--height) - var(--option-height)) / 2);
+    background-color: var(--background-color);
+    border-radius: 2px;
+    z-index: 1;
+    margin-inline-start: calc(var(--option-width) / -2);
+
+    &.active {
+      background-color: var(--primary-color);
+    }
+
+    &-text {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      white-space: nowrap;
+      top: -1.875rem;
+    }
+
+    &.is-first &-text {
+      inset-inline: -2px auto;
+      transform: unset;
+    }
+
+    &.is-last &-text {
+      inset-inline: auto -2px;
+      transform: unset;
+    }
+  }
+
+  .progress-line {
+    --height: 2px;
+    --color: var(--primary-color);
+    --border-radius: 4px;
+    --thumb-size: 12px;
+    background-color: var(--background-color);
+
+    &:before {
+      content: none;
+    }
+
+    &__filled {
+      background-color: var(--primary-color);
+    }
+  }
+}
+
+.background-container {
+  .background {
+    &-item {
+      &:after {
+        content: " ";
+        display: block;
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        border: 3px solid var(--primary-color);
+        opacity: 0;
+        transition: opacity .2s ease-in-out;
+      }
+
+      $media-corner-radius: calc(#{$border-radius-big} - 4px);
+      &.is-corner-tl {
+        &:after { border-start-start-radius: $border-radius-big; }
+        .grid-item-media { border-start-start-radius: $media-corner-radius; }
+      }
+      &.is-corner-tr {
+        &:after { border-start-end-radius: $border-radius-big; }
+        .grid-item-media { border-start-end-radius: $media-corner-radius; }
+      }
+      &.is-corner-bl {
+        &:after { border-end-start-radius: $border-radius-big; }
+        .grid-item-media { border-end-start-radius: $media-corner-radius; }
+      }
+      &.is-corner-br {
+        &:after { border-end-end-radius: $border-radius-big; }
+        .grid-item-media { border-end-end-radius: $media-corner-radius; }
+      }
+
+      &.active {
+        &:after {
+          opacity: 1;
+        }
+
+        .grid-item-media {
+          transform: scale(.91);
+          overflow: hidden;
+        }
+      }
+
+      // The tile is a `role="button"` and takes the global focus ring, but its media child paints over an outline: reuse the
+      // overlay above that child that draws the selection border and add a line just inside it, in the surface colour so it
+      // reads on any wallpaper and separates "focused" from "selected".
+      :where(.a11y) &:focus-visible {
+        outline: none;
+
+        &:after {
+          opacity: 1;
+          border-color: var(--focus-ring-color);
+          box-shadow: inset 0 0 0 var(--focus-ring-width) var(--surface-color);
+        }
+      }
+
+      &-media {
+        transition: transform .2s ease-in-out;
+        transform: scale(1);
+      }
+    }
+
+    .preloader-container {
+      z-index: 1;
+    }
+  }
+}
+
+.background {
+  &-item {
+    cursor: pointer;
+
+    &-media {
+      border-radius: inherit;
+
+      &.is-pattern {
+        background-color: #000;
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+
+        .media-photo {
+          mix-blend-mode: soft-light;
+        }
+      }
+    }
+
+    .media-photo {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: inherit;
+    }
+  }
+
+  &-colors-canvas {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    -webkit-mask-position: center;
+    -webkit-mask-size: cover;
+    border-radius: inherit;
+  }
+}
+
+.empty-placeholder {
+  top: 40%;
+  transform: translateY(-50%);
+  text-align: center;
+  line-height: var(--line-height);
+  margin: 0 auto;
+  padding: 0 1rem;
+  position: relative;
+
+  .media-sticker-wrapper {
+    width: 128px;
+    height: 128px;
+    margin: 0 auto 1.9375rem;
+    position: relative;
+  }
+
+  &-header {
+    font-size: 1.25rem;
+    font-weight: var(--font-weight-bold);
+  }
+
+  &-subtitle {
+    color: var(--secondary-text-color);
+    font-size: .875rem;
+    margin-top: .375rem;
+  }
+
+  .btn-control {
+    margin-top: 1.75rem;
+    padding-block: 0;
+    padding-inline: 1.25rem 1.0625rem;
+
+    &:before {
+      margin-inline-end: .625rem;
+    }
+  }
+
+  &-dialogs {
+    opacity: 0;
+
+    @include animation-level(1) {
+      transition: opacity .2s ease-in-out;
+    }
+
+    &-icon {
+      margin-bottom: 1.0625rem;
+    }
+
+    &.visible {
+      opacity: 1;
+    }
+  }
+}
+
+.is-forum-visible {
+  .can-have-forum {
+    .row-row,
+    .input-search,
+    .sidebar-header__title {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .dialog-subtitle-badge-bot-app {
+      visibility: hidden;
+      pointer-events: none;
+    }
+  }
+
+  .folders-tabs-scrollable {
+    opacity: var(--disabled-opacity);
+    pointer-events: none;
+  }
+
+  &.backwards {
+    .can-have-forum {
+      .row-row,
+      .input-search,
+      .sidebar-header__title {
+        opacity: 1;
+      }
+
+      .dialog-subtitle-badge-bot-app {
+        visibility: visible;
+      }
+    }
+
+    .folders-tabs-scrollable {
+      opacity: 1;
+    }
+  }
+
+  &.animating {
+    .can-have-forum {
+      .row-row,
+      .input-search,
+      .sidebar-header__title {
+        transition: opacity var(--transition-standard-in);
+      }
+
+      .dialog-subtitle-badge-bot-app {
+        transition: visibility var(--transition-standard-in);
+      }
+    }
+
+    .folders-tabs-scrollable {
+      transition: opacity var(--transition-standard-in);
+    }
+
+    &.backwards {
+      .can-have-forum {
+        .row-row,
+        .input-search,
+        .sidebar-header__title {
+          transition: opacity var(--transition-standard-out);
+        }
+      }
+
+      .folders-tabs-scrollable {
+        transition: opacity var(--transition-standard-out);
+      }
+    }
+  }
+}
+
+.my-stories-container {
+  .my-stories-placeholder {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    right: 0;
+    transform: translateY(-50%);
+  }
+
+  .sticker-container {
+    width: 100px;
+    height: 100px;
+  }
+
+  .search-super-content-container {
+    min-height: calc(var(--100vh-inset) - 57px);
+  }
+}
+
+// * the speed lines fade, the ball stays: the glyph's ring is centred at 62.5% 37.5%, .326em in radius
+.animations-icon-reduce {
+  mask-image:
+    radial-gradient(circle .33em at 62.5% 37.5%, #000 100%, transparent 100%),
+    linear-gradient(rgb(0 0 0 / .35), rgb(0 0 0 / .35));
+}
+
+.animations-icon-off {
+  position: relative;
+  --amount: 8.4%;
+  --shift: 5.8%;
+  --opposite: calc(100% - var(--amount));
+  clip-path: polygon(
+    calc(var(--amount) - var(--shift)) 0,
+    100% 0%,
+    100% calc(var(--opposite) + var(--shift)),
+    calc(var(--amount) - var(--shift)) 0,
+    0% 0%,
+    0 calc(var(--amount) + var(--shift)),
+    calc(var(--opposite) - var(--shift)) 100%,
+    0% 100%,
+    0 0
+  );
+
+  &::after {
+    content: '';
+    display: block;
+
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-47%, -111%) rotate(45deg);
+
+    width: 115%;
+    height: 8.4%;
+
+    border-radius: 10px;
+    background-color: currentColor;
+  }
+}
+
+.sidebar-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+
+  z-index: 3;
+
+  background-color: var(--primary-color);
+  opacity: 0;
+
+  transition: opacity 0.2s;
+  cursor: col-resize;
+
+  box-shadow: 0 0 1.5px 0.5px rgba(255, 255, 255, 1);
+  .night & {
+    box-shadow: 0 0 0px 0.5px rgba(128, 128, 128, 1);
+  }
+
+  &-left {
+    inset-inline-end: -3px;
+  }
+
+  &-right {
+    inset-inline-start: -3px;
+  }
+
+  html.has-open-btn-menu &,
+  #column-left.is-collapsed.has-open-tabs &-left {
+    display: none;
+  }
+
+  @include respond-to(until-floating-left-sidebar) {
+    display: none;
+  }
+
+  // Right column stays resizable on non-touch devices even when the left sidebar is floating (601–925px); handhelds (≤600px)
+  // keep it hidden.
+  html.no-touch &-right {
+    @include respond-to(floating-left-sidebar) {
+      display: block;
+    }
+  }
+
+  &:hover,
+  &.is-active {
+    opacity: 1;
+  }
+
+  &::before {
+    content: '';
+    display: block;
+    position: absolute;
+
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+
+    background-color: rgba(255, 255, 255, 0.375);
+
+    .night & {
+      background-color: rgba(0, 0, 0, 0.25);
+    }
+  }
+
+  &.is-active {
+    &::after {
+      content: '';
+      display: block;
+      position: absolute;
+
+      top: 0;
+      left: 50%;
+      transform: translate(-50%, 0);
+      width: 32px;
+      height: 100%;
+    }
+  }
+}
+
+.sidebar-lock-button {
+  margin-inline-start: 0 !important;
+  &-icon {
+    position: relative;
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+}
+
+.sponsored-peer-chip {
+  display: flex;
+  align-items: center;
+  font-size: 11px;
+  line-height: .875rem;
+  background: rgba(var(--primary-color-rgb), 0.1);
+  padding-block: 0.125rem;
+  padding-inline: 5px 2px;
+  border-radius: 9999px !important;
+  color: var(--primary-color);
+
+  .btn-menu {
+    height: fit-content;
+  }
+
+  html.no-touch &:hover {
+    background: rgba(var(--primary-color-rgb), 0.15);
+  }
+}
+
+#contacts-container,
+#chats-archived-container {
+  background-color: var(--surface-color);
+}

@@ -1,0 +1,364 @@
+@use "../scss/shared" as *;
+
+$corner-button-inset: 24px;
+$corner-button-size: 2.5rem;
+
+.host {
+  max-width: 100%;
+  overflow: hidden;
+
+  :global(.btn-primary) {
+    text-transform: uppercase;
+
+    :global(.inline-icon) {
+      margin-inline-start: .125rem;
+    }
+  }
+
+  :global(.input-wrapper) {
+    margin-top: 2rem;
+    flex: 0 0 auto;
+  }
+}
+
+.closeButton,
+.themeButton {
+  @include service-plate();
+
+  position: fixed;
+  display: flex;
+  top: $corner-button-inset;
+  z-index: 100;
+}
+
+.closeButton {
+  inset-inline-start: $corner-button-inset;
+}
+
+.themeButton {
+  inset-inline-end: $corner-button-inset;
+}
+
+// `toIm()` sets `.leaving` on the host when the IM page takes over: the cards
+// are instantly hidden behind `#page-chats`, but these fixed buttons sit above
+// it (z-index: 100) — fade them out instead of letting them linger until the
+// host is disposed ~1s later.
+.leaving {
+  .closeButton,
+  .themeButton {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+.scrollable {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  margin: 0 auto;
+  padding: 0 1rem;
+  opacity: 1;
+  transition: opacity var(--transition-standard-in);
+}
+
+.placeholder {
+  flex: 1;
+  min-height: 1rem;
+  width: 100%;
+}
+
+// The top spacer also clears the fixed corner buttons: on a short viewport it
+// would otherwise collapse to `min-height` and tuck the first card under them.
+// Floor it at button inset + button box + a 1rem breathing gap.
+.placeholderTop {
+  min-height: calc(#{$corner-button-inset} + #{$corner-button-size} + 1rem);
+}
+
+.cardsContainer {
+  margin: 0 auto;
+  position: relative;
+  width: min(24.5rem, 100%);
+}
+
+.card {
+  background-color: var(--surface-color);
+  border-radius: 2rem;
+  padding: 1rem;
+
+  :global(.btn-secondary) {
+    font-weight: var(--font-weight-normal);
+    margin-top: .5rem;
+  }
+}
+
+.logo {
+  width: 100%;
+  height: 100%;
+  fill: var(--primary-color);
+}
+
+.logoContainer {
+  margin-block: 1rem 1.5rem !important;
+}
+
+.errorLabel {
+  text-align: center;
+  font-size: 14px;
+  color: var(--danger-color);
+}
+
+// A small secondary line under a card's content: "Forgot password?", the resend
+// countdown, the way back to an earlier step. Every one of them can hold a whole
+// sentence, so they wrap — and a masked email pattern has nothing to break on,
+// which is what used to carry the text past the card's edge.
+@mixin card-link-row {
+  font-size: var(--font-size-14);
+  line-height: var(--line-height-14);
+  color: var(--secondary-text-color);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+
+  a { color: var(--primary-color); }
+}
+
+// Tucked under the field it belongs to, halving the 24px `.input-wrapper` puts
+// between its children — so it only belongs on a card that uses that wrapper. A
+// card laying out its own children (the code card) has no gap to pull back into
+// and would land the row on top of what is above it: there the centred
+// `.cardLink` is the one to use.
+.forgotLink {
+  @include card-link-row;
+  text-align: start;
+  margin-top: -12px;
+  margin-inline: .5rem;
+}
+
+.phoneWrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  .phone {
+    margin: 0;
+
+    &:global(.error) {
+      border-color: var(--danger-color) !important;
+    }
+  }
+
+  .phoneEdit {
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-inline-start: .4rem;
+    opacity: .5;
+    transition: .2s opacity;
+    cursor: pointer;
+    font-size: 1.5rem;
+    line-height: 1;
+
+    @include hover() {
+      opacity: 1;
+    }
+  }
+}
+
+.codeInputField {
+  margin-top: 1.5rem;
+}
+
+.codeInputHost {
+  display: grid;
+  justify-items: center;
+}
+
+.wordInputField {
+  width: 100%;
+  margin-top: 1.5rem;
+  text-align: initial;
+}
+
+.wordSubmit {
+  width: 100%;
+  margin-top: 1rem;
+}
+
+.cardLink {
+  @include card-link-row;
+  text-align: center;
+  margin-top: 1rem;
+}
+
+.qrDescription {
+  --marker-size: 1.375rem;
+  max-width: 480px;
+  margin: 1.5rem auto 1rem;
+  padding-inline-start: 1rem;
+  line-height: var(--line-height);
+  text-align: start;
+  list-style: none;
+}
+
+.qrDescriptionMarker {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--marker-size);
+  height: var(--marker-size);
+  border-radius: 50%;
+  background-color: var(--light-primary-color);
+  color: var(--primary-color);
+  font-weight: var(--font-weight-bold);
+  font-size: var(--font-size-14);
+}
+
+.qrDescriptionItem {
+  display: flex;
+  align-items: flex-start;
+  gap: .75rem;
+  margin-top: .625rem;
+  line-height: var(--marker-size);
+}
+
+.qrContainer {
+  // the block adds its own .5rem gap below this slot
+  margin-block: 1rem 1rem;
+  padding: 1rem;
+  background-color: var(--light-filled-primary-color);
+  border-radius: $border-radius-medium;
+}
+
+.qrCanvas {
+  width: 100%;
+  height: 100%;
+}
+
+.qrCanvasIn {
+  @include animation-level-icon-in($global: true, $easing: ease);
+}
+
+.qrPreloaderOut {
+  @include animation-level-icon-out($global: true, $easing: ease);
+
+  @include animation-level-global(0) {
+    display: none;
+  }
+}
+
+.pageSignUp {
+  :global(.input-field) {
+    text-align: initial;
+  }
+}
+
+.pageAuthCode {
+  :global(.input-wrapper) {
+    justify-items: center;
+  }
+}
+
+// Where nothing puts a gap between the error line and what is above it — the code
+// card lays its children out itself, `.fieldWithError` keeps a field and its line
+// in one cell of the wrapper's grid — the line needs room of its own, or it touches
+// the code cells or the field. Padding, not a margin, so that `AutoHeight` measures
+// it with the line
+.pageAuthCode .errorLabel,
+.fieldWithError .errorLabel {
+  padding-top: .75rem;
+}
+
+.pagePassword {
+  :global(.input-wrapper) {
+    @include respond-to(handhelds) {
+      margin-top: 31px;
+    }
+
+    :global(.btn-primary) {
+      margin-top: -.5rem;
+    }
+  }
+}
+
+.pageSignQR {
+  overflow: unset !important;
+
+  :global(.preloader) {
+    transform: none;
+    left: unset;
+    top: unset;
+  }
+}
+
+.hostEnter {
+  opacity: 0;
+  transform: translateX(calc(100px * var(--reflect)));
+
+  @include animation-level-global(1) {
+    transition: opacity .2s;
+  }
+
+  @include animation-level-global(2) {
+    transition: opacity .4s, transform .4s;
+  }
+
+  @include animation-level-below-global(2) {
+    transform: none;
+  }
+}
+
+.hostEntering {
+  transform: translateX(0);
+  opacity: 1;
+}
+
+.hostExit {
+  transform: scale(1);
+  opacity: 1;
+
+  @include animation-level-transition(opacity .2s, transform .2s, $global: true);
+}
+
+.hostExiting {
+  transform: scale(1.025);
+  opacity: 0;
+
+  @include animation-level-below-global(2) {
+    transform: none;
+  }
+}
+
+.overApp {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+
+  // * where the focus lands as it opens (keyboard layer): the screens themselves, not a control
+  &:focus {
+    outline: none;
+  }
+}
+
+.cardEnterActive,
+.cardExitActive {
+  transition: opacity 0.18s ease, transform 0.2s ease;
+}
+
+.cardEnter {
+  opacity: 0;
+  transform: translateX(calc(24px * var(--reflect)));
+}
+
+.cardEnterTo {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.cardExit {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.cardExitTo {
+  opacity: 0;
+  transform: translateX(calc(-24px * var(--reflect)));
+}

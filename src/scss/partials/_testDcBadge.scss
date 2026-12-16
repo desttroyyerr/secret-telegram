@@ -1,0 +1,18 @@
+// The preview badge's look (scripts/preview-switcher.js), in the opposite corner so it does not cover that one: a physical
+// corner in either direction. Clicks go through to the app.
+.test-dc-badge {
+  position: fixed;
+  z-index: 2147483000;
+  right: env(safe-area-inset-right, 0px);
+  bottom: env(safe-area-inset-bottom, 0px);
+  height: 16px;
+  padding: 0 6px 0 8px;
+  border-radius: 8px 0 0 0;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  color: #fff;
+  background: rgba(0, 0, 0, .6);
+  white-space: nowrap;
+  pointer-events: none;
+}

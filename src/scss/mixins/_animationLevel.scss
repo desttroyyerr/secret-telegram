@@ -1,0 +1,177 @@
+@use "sass:list";
+@use "sass:map";
+@use "sass:meta";
+
+// The body carries `animation-level-0` when animations are off, otherwise every level up to the current one.
+// (1): reduced and full; (2): full only (movement); (0): off only; -below(2): off and reduced; -only(1): reduced
+// alone, for a rule that would otherwise outweigh the off level's. A transition that moves and fades is written once,
+// with `animation-level-transition`.
+@mixin animation-level($level: 2) {
+  body.animation-level-#{$level} & {
+    @content;
+  }
+}
+
+@mixin animation-level-global($level: 2) {
+  :global(body.animation-level-#{$level}) & {
+    @content;
+  }
+}
+
+@mixin animation-level-below($level: 2) {
+  body:not(.animation-level-#{$level}) & {
+    @content;
+  }
+}
+
+@mixin animation-level-below-global($level: 2) {
+  :global(body:not(.animation-level-#{$level})) & {
+    @content;
+  }
+}
+
+@mixin animation-level-only($level) {
+  @if $level == 1 {
+    body.animation-level-1:not(.animation-level-2) & {
+      @content;
+    }
+  } @else {
+    body.animation-level-#{$level} & {
+      @content;
+    }
+  }
+}
+
+// What a transition may keep when reduced: fades, recolours and the size of what grows in place (a fade at a size that
+// changes at once leaves a hole). A transform, position, padding, font size, `all` or an unnamed list moves.
+$animation-level-reduced: opacity visibility color background-color background border-color
+  border-top-color border-right-color border-bottom-color border-left-color outline-color
+  box-shadow fill stroke stroke-dasharray stroke-width filter backdrop-filter font-weight
+  width height min-width min-height max-width max-height flex-basis grid-template-rows
+  grid-template-columns margin margin-top margin-right margin-bottom margin-left margin-block
+  margin-inline margin-block-start margin-block-end margin-inline-start margin-inline-end;
+
+@function -animation-level-reduced($transitions) {
+  $kept: ();
+  @each $transition in $transitions {
+    $keeps: false;
+    @each $part in $transition {
+      @if meta.type-of($part) == 'string' and list.index($animation-level-reduced, $part) {
+        $keeps: true;
+      }
+    }
+
+    @if $keeps {
+      $kept: list.append($kept, $transition, $separator: comma);
+    }
+  }
+
+  @return $kept;
+}
+
+@mixin -animation-level-at($level, $global) {
+  @if $global {
+    @include animation-level-global($level) {
+      @content;
+    }
+  } @else {
+    @include animation-level($level) {
+      @content;
+    }
+  }
+}
+
+@mixin -transition($transitions, $important) {
+  @if $important {
+    transition: $transitions !important;
+  } @else {
+    transition: $transitions;
+  }
+}
+
+// Full gets the whole list, reduced the part that does not move. Keywords: `$important`, `$global` inside a CSS module.
+@mixin animation-level-transition($transitions...) {
+  $options: meta.keywords($transitions);
+  $important: map.get($options, 'important') == true;
+  $global: map.get($options, 'global') == true;
+  $kept: -animation-level-reduced($transitions);
+
+  @if list.length($kept) == list.length($transitions) {
+    @include -animation-level-at(1, $global) {
+      @include -transition($transitions, $important);
+    }
+  } @else {
+    @if list.length($kept) > 0 {
+      @include -animation-level-at(1, $global) {
+        @include -transition($kept, $important);
+      }
+    }
+
+    @include -animation-level-at(2, $global) {
+      @include -transition($transitions, $important);
+    }
+  }
+}
+
+// An icon swapped in or out of a button: pops when full, fades when reduced. `$global` inside a CSS module, `$easing`
+// for one that keeps its own.
+@mixin -animation-level-icon($fade, $pop, $important, $global, $easing) {
+  @if $global {
+    $fade: global(#{$fade});
+    $pop: global(#{$pop});
+  }
+
+  @include -animation-level-at(1, $global) {
+    @if $important {
+      animation: $fade .2s forwards $easing !important;
+    } @else {
+      animation: $fade .2s forwards $easing;
+    }
+  }
+
+  @include -animation-level-at(2, $global) {
+    @if $important {
+      animation: $pop .4s forwards $easing !important;
+    } @else {
+      animation: $pop .4s forwards $easing;
+    }
+  }
+}
+
+@mixin animation-level-icon-in($important: false, $global: false, $easing: ease-in-out) {
+  @include -animation-level-icon(fade-in-opacity, grow-icon, $important, $global, $easing);
+}
+
+@mixin animation-level-icon-out($important: false, $global: false, $easing: ease-in-out) {
+  @include -animation-level-icon(fade-out-opacity, hide-icon, $important, $global, $easing);
+}
+
+// A control that stays where it stands and comes as an icon swapped in a button does, shown while it has the class
+// `$shown`; quicker, as what it stands in may be moving. Hidden, it takes no clicks and leaves the keyboard's way once
+// gone. Transitions both ways, so a turn midway goes back from where it is.
+@mixin animation-level-icon-toggle($shown) {
+  &:not(.#{$shown}) {
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+
+    @include animation-level(1) {
+      transition: opacity .15s, visibility 0s .15s;
+    }
+
+    @include animation-level(2) {
+      scale: .5;
+      transition: opacity .15s, scale .15s, visibility 0s .15s;
+    }
+  }
+
+  &.#{$shown} {
+    @include animation-level(1) {
+      transition: opacity .2s;
+    }
+
+    @include animation-level(2) {
+      transition: opacity .2s, scale .4s cubic-bezier(.34, 1.56, .64, 1);
+    }
+  }
+}

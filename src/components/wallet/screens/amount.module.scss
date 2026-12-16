@@ -1,0 +1,618 @@
+/*
+ * https://github.com/morethanwords/tweb
+ * Copyright (C) 2019-2021 Eduard Kuzmenko
+ * https://github.com/morethanwords/tweb/blob/master/LICENSE
+ */
+
+@use "../../../scss/mixins" as *;
+
+.root {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  padding: 0 1rem .5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.clickable {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.chip {
+  position: relative;
+  flex: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  padding-inline-start: .875rem;
+  background-color: var(--background-color);
+  border-radius: 6.25rem;
+  overflow: hidden;
+  transform-origin: 50% 50%;
+
+  &:global(.assembling) {
+    .chipAvatar > *,
+    .chipLabel,
+    .chipAddress {
+      visibility: hidden;
+    }
+  }
+}
+
+.chipAvatar {
+  width: 2.875rem;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  flex: none;
+
+  > * {
+    margin-inline-start: 2px;
+  }
+}
+
+.chipBadge {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 1.5rem;
+  color: #fff;
+  background: linear-gradient(#ffcd6a, #ffa85c);
+}
+
+.chipBody {
+  flex: 1;
+  min-width: 0;
+  padding: .25rem 0 .375rem;
+  container-type: inline-size;
+}
+
+.chipLabel {
+  display: flex;
+  align-items: baseline;
+  gap: .375rem;
+  height: 1.375rem;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.chipName {
+  font-size: 1rem;
+  line-height: 1.375rem;
+  font-weight: var(--font-weight-bold);
+  letter-spacing: -.31px;
+  color: var(--primary-text-color);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chipNick {
+  font-size: .875rem;
+  line-height: 1.1875rem;
+  letter-spacing: -.15px;
+  color: var(--secondary-text-color);
+}
+
+.chipAddress {
+  font-family: var(--font-monospace);
+  font-weight: 300;
+  // * a line of the address is 29 characters: on a narrow chip the font shrinks instead of going under the «?»
+  font-size: min(12px, 4.75cqi);
+  line-height: 18px;
+  color: var(--secondary-text-color);
+  white-space: pre;
+
+  b {
+    font-weight: 300;
+    color: var(--primary-text-color);
+  }
+
+  // * a left-to-right island (dir="ltr") as wide as its lines, standing at the inline start
+  &.clickable {
+    display: block;
+    width: fit-content;
+    text-align: start;
+  }
+}
+
+.chipHelp {
+  flex: none;
+  margin-inline: .25rem .5rem;
+  color: var(--primary-color);
+}
+
+.chipMatrix {
+  position: absolute;
+  // * a physical place: the matrix draws at the chip's measured coordinates
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+.amountBlock {
+  flex: 1 0 auto;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem 0;
+}
+
+.amountLine {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding-inline-end: 6px;
+  height: 56px;
+  cursor: text;
+  transform-origin: 50% 50%;
+  white-space: nowrap;
+}
+
+.amountSymbol {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+
+.amountGemSlot {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.amountGemIcon {
+  font-size: 2.25rem;
+  color: #37a1de;
+}
+
+.amountFiatSymbol {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 40px;
+  font-weight: 600;
+  color: var(--wallet-usd);
+  opacity: 0;
+
+  &.small {
+    font-size: 24px;
+  }
+}
+
+.amountValue {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  height: 56px;
+  min-width: 0;
+}
+
+.amountDigits {
+  display: flex;
+  align-items: baseline;
+  font-size: 48px;
+  line-height: 56px;
+  font-weight: 600;
+  letter-spacing: .384px;
+  font-feature-settings: "lnum" 1, "tnum" 1;
+  color: var(--primary-text-color);
+}
+
+.amountCaret {
+  position: relative;
+  flex: none;
+  height: 52px;
+  margin-block-start: 2px;
+  margin-inline-start: 4px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--wallet-code);
+  animation: caret 1.05s steps(1) infinite;
+
+  @include animation-level-global(1) {
+    transition: background .46s;
+  }
+  visibility: hidden;
+
+  .amountLine:focus-within & {
+    visibility: visible;
+  }
+
+  &.typing {
+    animation: none;
+  }
+
+  &.fiat {
+    background: var(--wallet-usd);
+  }
+
+  // * the entrance fades it in (its opacity is set per frame): no blinking meanwhile
+  &.opening {
+    animation: none;
+  }
+}
+
+@keyframes caret {
+  0%,
+  55% {
+    opacity: 1;
+  }
+
+  56%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.amountCode {
+  padding-inline-start: 4px;
+  margin-block-start: 8px;
+  margin-inline-start: .5px;
+  font-size: 32px;
+  line-height: 52px;
+  font-weight: 600;
+  letter-spacing: .39px;
+  color: var(--wallet-code);
+  display: inline-block;
+
+  :global(.is-rtl) & {
+    order: -1;
+    padding-inline: 0 4px;
+    margin-inline: 0 .5px;
+  }
+}
+
+.amountInput {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  border: 0;
+  padding: 0;
+  font-size: 16px;
+  caret-color: transparent;
+  color: transparent;
+  background: transparent;
+  cursor: text;
+}
+
+.probeGram {
+  color: var(--wallet-code);
+}
+
+.probeFiat {
+  color: var(--wallet-usd);
+}
+
+.probeMuted {
+  color: var(--secondary-text-color);
+}
+
+.probe {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.pill {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 26px;
+  margin-top: .5rem;
+  padding-block: 4px;
+  padding-inline: 8px 6px;
+  border-radius: 6.25rem;
+  background-color: var(--light-secondary-text-color);
+  color: var(--secondary-text-color);
+  transform-origin: 50% 50%;
+  overflow: hidden;
+  @include animation-level-transition(background-color .15s, opacity .2s ease-in-out, transform .2s ease-in-out, $global: true);
+
+  &.pillHidden {
+    opacity: 0;
+    pointer-events: none;
+
+    @include animation-level-global(2) {
+      transform: scale(.01);
+    }
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--light-filled-secondary-text-color);
+    }
+  }
+}
+
+.pillGem {
+  flex: none;
+  width: 0;
+  opacity: 0;
+  overflow: hidden;
+  font-size: 15px;
+  color: var(--wallet-code);
+
+  &.shown {
+    width: 16px;
+    opacity: 1;
+  }
+
+  @include animation-level-global(1) {
+    transition: width .2s ease-in-out, opacity .2s ease-in-out;
+  }
+}
+
+.pillText {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: var(--font-weight-bold);
+  letter-spacing: .52px;
+  white-space: nowrap;
+}
+
+.swapArrows {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  opacity: .72;
+
+  svg {
+    position: absolute;
+    inset: 0;
+    width: 18px;
+    height: 18px;
+  }
+
+  svg:first-child {
+    clip-path: inset(0 50% 0 0);
+  }
+
+  svg:last-child {
+    clip-path: inset(0 0 0 50%);
+  }
+}
+
+.collapse {
+  width: 100%;
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+
+  &.open {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+
+  @include animation-level-global(1) {
+    transition: grid-template-rows .15s ease-in-out, opacity .15s ease-in-out;
+  }
+
+  @include animation-level-global(2) {
+    transition-duration: .22s;
+  }
+}
+
+.collapseInner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: .25rem;
+  padding-top: .625rem;
+  font-size: .875rem;
+  line-height: 1.375rem;
+  text-align: center;
+}
+
+.insufficient {
+  color: var(--danger-color);
+}
+
+.deposit {
+  @include plain-accent-button;
+  margin: 0;
+
+  // * the arrow the string ends with: an inline block takes no underline from the text before it
+  :global(.inline-icon) {
+    display: inline-block;
+    margin-inline-start: .1875rem;
+    font-size: 1rem;
+  }
+}
+
+.summary {
+  flex: none;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: .75rem;
+}
+
+.summaryLine {
+  font-size: .875rem;
+  line-height: 1.5rem;
+  color: var(--secondary-text-color);
+  text-align: center;
+}
+
+.depositSlot {
+  display: flex;
+  justify-content: center;
+}
+
+.feePlaceholder {
+  --opacity: .3;
+  position: relative;
+  display: inline-block;
+  vertical-align: middle;
+  width: 99px;
+  height: 15px;
+  border-radius: 8px;
+  overflow: hidden;
+  background-color: var(--background-color);
+
+  .collapse:not(.open) &::before {
+    animation: none;
+  }
+}
+
+.comment {
+  flex: none;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: .25rem;
+}
+
+.recipientLink {
+  color: var(--primary-color);
+  cursor: pointer;
+}
+
+.addressCard {
+  display: block;
+  width: 100%;
+  margin: 1rem 0 0;
+  padding: 1rem 1rem .8125rem;
+  border: 0;
+  border-radius: .875rem;
+  background-color: var(--light-secondary-text-color);
+  color: var(--primary-text-color);
+  font-family: var(--font-monospace);
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+  text-align: center;
+  white-space: pre;
+  cursor: pointer;
+}
+
+.addressMuted {
+  opacity: .32;
+}
+
+.commentPrivacy {
+  margin: 0 -.5rem;
+}
+
+.commentCaption {
+  padding: 0 1rem;
+  font-size: .875rem;
+  line-height: 1.25rem;
+  color: var(--secondary-text-color);
+}
+
+.sendLabel {
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  max-width: 100%;
+  height: 100%;
+  vertical-align: top;
+  line-height: 1.25rem;
+}
+
+.sendTitle {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sendSubtitle {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  font-size: .6875rem;
+  line-height: .875rem;
+  font-weight: var(--font-weight-bold);
+  text-transform: none;
+
+  > span {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  &.open {
+    grid-template-rows: 1fr;
+    opacity: .7;
+  }
+
+  @include animation-level-global(1) {
+    transition: grid-template-rows .22s ease-in-out, opacity .22s ease-in-out;
+  }
+}
+
+.leaving {
+  opacity: 0;
+  @include animation-level-transition(opacity .3s, transform .3s, $global: true);
+
+  @include animation-level-global(2) {
+    transform: scale(.92);
+  }
+}
+
+.gemLayer {
+  position: absolute;
+  // * physical: the scene places it at the gem's measured coordinates
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.gem,
+.glow,
+.ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+.glow {
+  border-radius: 50%;
+  background: #6bb8ff;
+  filter: blur(12px);
+  opacity: 0;
+}
+
+.ring {
+  border-radius: 50%;
+  border: 2px solid rgba(0, 136, 255, .32);
+  opacity: 0;
+}
