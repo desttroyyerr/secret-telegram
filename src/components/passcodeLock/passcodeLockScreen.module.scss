@@ -13,6 +13,14 @@
   background-color: var(--surface-color);
 }
 
+.Wallpaper {
+  position: absolute;
+  inset: 0;
+  background-color: #2a0505;
+  background-size: cover;
+  background-position: center;
+}
+
 .Card {
   z-index: 1;
 
@@ -21,10 +29,12 @@
   padding: 16px 24px;
   border-radius: 20px;
 
-  background-color: var(--surface-color);
+  background-color: color-mix(in srgb, var(--surface-color) 80%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
 
   @include respond-to(handhelds) {
-    width: 100%;
+    width: calc(100% - 2rem);
   }
 }
 

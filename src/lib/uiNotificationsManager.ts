@@ -1,4 +1,5 @@
 import type {PushNotificationObject} from '@lib/serviceWorker/push';
+import {isPeerHiddenNow} from '@lib/secretMode';
 import {MOUNT_CLASS_TO} from '@config/debug';
 import getPeerTitle from '@components/wrappers/getPeerTitle';
 import wrapMessageForReply from '@components/wrappers/messageForReply';
@@ -403,6 +404,10 @@ export class UiNotificationsManager {
     } = payload;
     let {message} = payload;
     const peerId = message.peerId;
+    if(isPeerHiddenNow(peerId)) {
+      return;
+    }
+
     const isAnyChat = peerId.isAnyChat();
     const notification: NotifyOptions = {};
     const account = this.accounts.get(accountNumber);

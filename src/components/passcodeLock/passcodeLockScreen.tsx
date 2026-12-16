@@ -1,4 +1,4 @@
-import {Component, createEffect, createResource, on, onCleanup, onMount} from 'solid-js';
+import {Component, createEffect, createResource, on, onCleanup, onMount, Show} from 'solid-js';
 import {createMutable} from 'solid-js/store';
 import {animateValue} from '@helpers/animateValue';
 import {getAppWindow} from '@helpers/appWindow';
@@ -20,10 +20,12 @@ import type PasswordInputField from '@components/passwordInputField';
 import type {StateSettings} from '@config/state';
 import ripple from '@components/ripple';
 import Space from '@components/space';
-import Background from '@components/passcodeLock/background';
 import styles from '@components/passcodeLock/passcodeLockScreen.module.scss';
 import PasswordMonkeyTsx from '@components/passcodeLock/passwordMonkeyTsx';
 import SimplePopup from '@components/passcodeLock/simplePopup';
+import EncryptionKeyStore from '@lib/passcode/keyStore';
+import {applySecretView, clearSecretMode, matchSecretCode, type SecretCodeKind} from '@lib/secretMode';
+import {canUseFaceId, unlockKeyWithFaceId} from '@lib/secretMode/faceId';
 
 keepMe(ripple);
 
@@ -58,8 +60,8 @@ const PasscodeLockScreen: Component<{
 
   let attempts = 0;
 
-  const {isMyPasscode, unlockWithPasscode} = usePasscodeActions();
-  const {InputFieldTsx, PasswordInputField, apiManagerProxy} = useLockScreenHotReloadGuard();
+  const {isMyPasscode, unlockWithPasscode, unlockWithKey} = usePasscodeActions();
+  const {InputFieldTsx, PasswordInputField, apiManagerProxy, rootScope} = useLockScreenHotReloadGuard();
 
   const store = createMutable<StateStore>({
     isMonkeyHidden: !!props.fromLockIcon,
@@ -154,19 +156,58 @@ const PasscodeLockScreen: Component<{
     return true;
   };
 
+  // the lock screen stays over everything while the sessions end: nothing of the account is shown
+  const runPanic = async(kind: Exclude<SecretCodeKind, 'hidden'>) => {
+    const managers = rootScope.managers;
+    await managers.appAccountManager.resetAuthorizations().catch(() => {});
+    if(kind === 'wipe') {
+      await managers.appAccountManager.deleteAccount('').catch(() => {});
+    }
+    clearSecretMode();
+    apiManagerProxy.invokeVoid('forceLogout', undefined);
+  };
+
+  const onFaceId = async() => {
+    if(isSubmiting) return;
+    isSubmiting = true;
+    try {
+      const key = await unlockKeyWithFaceId();
+      if(!key) return;
+      await unlockWithKey(key);
+      await applySecretView(key, false);
+      props.onUnlock();
+    } catch{
+      store.isError = true;
+    } finally {
+      isSubmiting = false;
+    }
+  };
+
+  const [faceIdAvailable] = createResource(() => canUseFaceId());
+
   let isSubmiting = false;
   const onSubmit = async(e?: Event) => {
     e?.preventDefault();
     if(isSubmiting) return;
 
     isSubmiting = true;
+    let secret: Awaited<ReturnType<typeof matchSecretCode>>;
 
     try {
       if(!(await canAttempt())) {
         store.tooManyAttempts = true;
       } else if(canSubmit() && await isMyPasscode(store.passcode)) {
         await unlockWithPasscode(store.passcode);
+        await applySecretView(await EncryptionKeyStore.get(), false);
         props.onUnlock();
+      } else if(canSubmit() && (secret = await matchSecretCode(store.passcode))) {
+        await unlockWithKey(secret.encryptionKey);
+        if(secret.kind === 'hidden') {
+          await applySecretView(secret.encryptionKey, true);
+          props.onUnlock();
+        } else {
+          await runPanic(secret.kind);
+        }
       } else {
         attempts ++;
         store.isError = true;
@@ -205,7 +246,7 @@ const PasscodeLockScreen: Component<{
 
   return (
     <div ref={container} class={styles.Container}>
-      <Background gradientRendererRef={(value) => void(store.gradientRenderer = value)} />
+      <div class={styles.Wallpaper} style={{'background-image': 'url(assets/img/lock-bg.jpg)'}} />
       <div class={styles.Card}>
         <PasswordMonkeyTsx
           hidden={store.isMonkeyHidden}
@@ -228,6 +269,16 @@ const PasscodeLockScreen: Component<{
           </button>
           {!Modes.a11y && <button hidden aria-hidden="true" style={{visibility: 'hidden', height: '0', width: '0'}} type='submit' />}
         </form>
+        <Show when={faceIdAvailable()}>
+          <Space amount="0.75rem" />
+          <button
+            type="button"
+            class={`btn-primary btn-transparent btn-large ${styles.SubmitButton}`}
+            onClick={onFaceId}
+          >
+            Face ID
+          </button>
+        </Show>
         <Space amount="1.625rem" />
         <div class={styles.Description}>
           {

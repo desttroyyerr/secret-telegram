@@ -1,4 +1,5 @@
 import {createEffect, createRoot, untrack} from 'solid-js';
+import {isPeerHiddenNow, withoutHiddenDialogs} from '@lib/secretMode';
 import {Dialog} from '@appManagers/appMessagesManager';
 import {FOLDER_ID_ALL, FOLDER_ID_ARCHIVE, REAL_FOLDERS} from '@appManagers/constants';
 import getLinkedCommunityId from '@appManagers/utils/communities/getLinkedCommunityId';
@@ -501,7 +502,7 @@ export class AutonomousDialogList extends AutonomousDialogListBase<Dialog> {
       result.unreadPeerIds.forEach((peerId) => kept.add(peerId));
     }
 
-    return result;
+    return withoutHiddenDialogs(result);
   }
 
   protected async loadDialogsInner({offsetIndex, canFinish}: LoadDialogsInnerArgs) {
@@ -962,7 +963,7 @@ export class AutonomousDialogList extends AutonomousDialogListBase<Dialog> {
   }
 
   protected isDialogOfList(dialog: Dialog) {
-    return dialog.migratedTo === undefined && this.testDialogForFilter(dialog);
+    return dialog.migratedTo === undefined && !isPeerHiddenNow(dialog.peerId) && this.testDialogForFilter(dialog);
   }
 
   private async onHasArchiveDialogChanged(hasArchiveDialog: boolean) {

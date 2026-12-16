@@ -1,4 +1,5 @@
 import type {MyDialogFilter} from '@lib/storages/filters';
+import {onSecretViewChange} from '@lib/secretMode';
 import type {Dialog, ForumTopic, MyMessage, RequestHistoryOptions, SavedDialog} from '@appManagers/appMessagesManager';
 import type {MyDocument} from '@appManagers/appDocsManager';
 import type {State} from '@config/state';
@@ -286,6 +287,7 @@ export class AppDialogsManager {
 
     this.contextMenu = new DialogsContextMenu(managers);
     this.stateMiddlewareHelper = getMiddleware();
+    onSecretViewChange(() => this.refillForSecretView());
     this.lazyLoadQueue = new LazyLoadQueue(5, true);
 
     this.onListLengthChange = () => void this._onListLengthChange();
@@ -805,6 +807,17 @@ export class AppDialogsManager {
     if(generation === this.listRefillGeneration) {
       this.endListRefill();
     }
+  }
+
+  private refillForSecretView() {
+    if(!this.xd) return;
+    const generation = ++this.listRefillGeneration;
+    this.selection.cancelSelection();
+    for(const id in this.xds) {
+      if(this.xds[id] !== this.xd) this.xds[id].clear();
+    }
+
+    void this.rebuildList(this.xd, generation);
   }
 
   private rebuildList(xd: AutonomousDialogList, generation: number) {

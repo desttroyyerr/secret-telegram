@@ -9,6 +9,7 @@ import pause from '@helpers/schedulers/pause';
 import apiManagerProxy from '@lib/apiManagerProxy';
 import {takeEncryptionKeyHandoff} from '@lib/passcode/keyHandoff';
 import EncryptionKeyStore, {importEncryptionKey} from '@lib/passcode/keyStore';
+import {applySecretView} from '@lib/secretMode';
 import sessionStorage from '@lib/sessionStorage';
 import rootScope from '@lib/rootScope';
 import StaticUtilityClass from '@lib/staticUtilityClass';
@@ -41,6 +42,7 @@ export default class PasscodeLockScreenController extends StaticUtilityClass {
 
       await apiManagerProxy.invoke('saveEncryptionKey', keyAsBuffer);
       EncryptionKeyStore.save(importedKey);
+      await applySecretView(importedKey, false);
 
       return true;
     }
@@ -185,6 +187,9 @@ apiManagerProxy.onToggleLock = (isLocked) => {
   if(isLocked) {
     PasscodeLockScreenController.lock();
   } else {
-    PasscodeLockScreenController.unlock();
+    // unlocked in another tab: this one opens the main view, whatever code was used there
+    EncryptionKeyStore.get()
+    .then((key) => applySecretView(key, false))
+    .finally(() => PasscodeLockScreenController.unlock());
   }
 };

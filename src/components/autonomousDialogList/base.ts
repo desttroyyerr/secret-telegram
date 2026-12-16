@@ -1,4 +1,5 @@
 import deferredPromise, {CancellablePromise} from '@helpers/cancellablePromise';
+import {withoutHiddenDialogs} from '@lib/secretMode';
 import DialogsPlaceholder from '@helpers/dialogsPlaceholder';
 import crossfadeContent, {STATUS_CROSSFADE_DURATION} from '@helpers/dom/crossfadeContent';
 import ListenerSetter from '@helpers/listenerSetter';
@@ -716,7 +717,7 @@ export class AutonomousDialogListBase<T extends PossibleDialog = PossibleDialog>
       filterId: this.getFilterId(),
       skipMigrated: this.skipMigrated,
       forceLocal
-    });
+    }).then(withoutHiddenDialogs);
   }
 
   protected async loadDialogsInner(args: LoadDialogsInnerArgs): Promise<SequentialCursorFetcherResult<number>> {

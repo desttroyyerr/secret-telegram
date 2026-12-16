@@ -1,4 +1,6 @@
 import type {Dialog} from '@appManagers/appMessagesManager';
+import EncryptionKeyStore from '@lib/passcode/keyStore';
+import {isPeerHidden, setPeerHidden} from '@lib/secretMode';
 import type {ForumTopic} from '@layer';
 import type {AnyDialog} from '@lib/storages/dialogs';
 import {findDialogListElement} from '@components/dialogElement';
@@ -7,7 +9,7 @@ import {useAppSettings} from '@stores/appSettings';
 import {ButtonMenuItemOptionsVerifiable} from '@components/buttonMenu';
 import showDeleteDialogPopup from '@components/popups/deleteDialog';
 import {i18n, LangPackKey, _i18n} from '@lib/langPack';
-import {toastNew} from '@components/toast';
+import {toast, toastNew} from '@components/toast';
 import showMutePopup from '@components/popups/mute';
 import {TabManagers} from '@lib/managers';
 import {CAN_HIDE_TOPIC, FOLDER_ID_ALL, FOLDER_ID_ARCHIVE, GENERAL_TOPIC_ID, REAL_FOLDER_ID, REAL_FOLDERS, REPLIES_PEER_ID, VERIFICATION_CODES_BOT_ID} from '@appManagers/constants';
@@ -160,6 +162,13 @@ export default class DialogsContextMenu {
     });
   }
 
+  private toggleHidden = async(hide: boolean) => {
+    const key = await EncryptionKeyStore.get();
+    if(!key) return;
+    await setPeerHidden(key, this.peerId, hide);
+    toast(hide ? 'Чат скрыт' : 'Чат снова в общем списке');
+  };
+
   private getButtons() {
     if(this.buttons) {
       return this.buttons;
@@ -248,6 +257,16 @@ export default class DialogsContextMenu {
         ) :
         !!this.dialog &&
           this.managers.appMessagesManager.isDialogUnread(this.dialog)
+    }, {
+      icon: 'eyecross',
+      regularText: 'Скрыть чат',
+      onClick: () => this.toggleHidden(true),
+      verify: () => isDialog(this.dialog) && !!EncryptionKeyStore.getUndeferred() && !isPeerHidden(this.peerId)
+    }, {
+      icon: 'eye',
+      regularText: 'Вернуть в общий список',
+      onClick: () => this.toggleHidden(false),
+      verify: () => isDialog(this.dialog) && !!EncryptionKeyStore.getUndeferred() && isPeerHidden(this.peerId)
     }, createSubmenuTrigger({
       options: {
         icon: 'folder',

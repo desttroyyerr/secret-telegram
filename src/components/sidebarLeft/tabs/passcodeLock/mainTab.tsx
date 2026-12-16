@@ -21,6 +21,7 @@ import InlineSelect from '@components/sidebarLeft/tabs/passcodeLock/inlineSelect
 import styles from '@components/sidebarLeft/tabs/passcodeLock/mainTab.module.scss';
 import ShortcutBuilder, {ShortcutKey} from '@components/sidebarLeft/tabs/passcodeLock/shortcutBuilder';
 import {announceAutoLockTime} from '@config/broadcastChannel';
+import SecretCodesSection from '@components/sidebarLeft/tabs/passcodeLock/secretCodes';
 
 keepMe(ripple);
 
@@ -311,6 +312,7 @@ const PasscodeSetContent: Component<{
         </Show>
       </Section>
 
+      <SecretCodesSection />
     </>
   );
 };

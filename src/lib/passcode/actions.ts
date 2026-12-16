@@ -12,6 +12,7 @@ import EncryptionKeyStore, {exportEncryptionKey, type EncryptionKeyBytes} from '
 import {createEncryptionArtifactsForPasscode, deriveEncryptionKey, hashPasscode} from '@lib/passcode/utils';
 import {isWalletReleased} from '@lib/wallet/release';
 import {whileTurningPasscodeOn} from '@lib/bootSnapshot/lock';
+import {clearSecretMode, rekeySecretMode} from '@lib/secretMode';
 import {rewrapWalletStorageKey, sealWalletStorage, unsealWalletStorageKey} from '@lib/wallet/vault';
 
 export type PasscodeActions = ReturnType<typeof usePasscodeActions>;
@@ -131,6 +132,7 @@ export function usePasscodeActions() {
     await enableCacheStorages();
 
     await commonStateStorage.delete('passcode');
+    clearSecretMode();
 
     await AccountController.updateStorageForLegacy(await AccountController.get(1));
   }
@@ -152,6 +154,7 @@ export function usePasscodeActions() {
       await apiManagerProxy.tellServiceWorker('saveEncryptionKey', encryptionKey);
 
       EncryptionKeyStore.save(encryptionKey);
+      await rekeySecretMode(encryptionKey);
 
       await enableCacheStorages();
       await commonStateStorage.set({
@@ -173,6 +176,11 @@ export function usePasscodeActions() {
     const encryptionKey = await deriveEncryptionKey(passcode, passcodeData.encryptionSalt);
     passcode = '';
 
+    await unlockWithKey(encryptionKey);
+  }
+
+  /** Opens the storage with a key already unsealed: the passcode's own, or the copy a secret code keeps */
+  async function unlockWithKey(encryptionKey: CryptoKey) {
     EncryptionKeyStore.save(encryptionKey);
     await apiManagerProxy.invoke('saveEncryptionKey', await exportEncryptionKey(encryptionKey));
     // Make sure we resolve the DeferredIsUsingPasscode as there is no storage available in SW to get the value
@@ -189,6 +197,7 @@ export function usePasscodeActions() {
     isMyPasscode,
     disablePasscode,
     changePasscode,
-    unlockWithPasscode
+    unlockWithPasscode,
+    unlockWithKey
   };
 }
