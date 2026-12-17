@@ -1,5 +1,5 @@
 import deferredPromise, {CancellablePromise} from '@helpers/cancellablePromise';
-import {withoutHiddenDialogs} from '@lib/secretMode';
+import {isDialogOutOfView} from '@lib/secretMode';
 import DialogsPlaceholder from '@helpers/dialogsPlaceholder';
 import crossfadeContent, {STATUS_CROSSFADE_DURATION} from '@helpers/dom/crossfadeContent';
 import ListenerSetter from '@helpers/listenerSetter';
@@ -717,7 +717,7 @@ export class AutonomousDialogListBase<T extends PossibleDialog = PossibleDialog>
       filterId: this.getFilterId(),
       skipMigrated: this.skipMigrated,
       forceLocal
-    }).then(withoutHiddenDialogs);
+    });
   }
 
   protected async loadDialogsInner(args: LoadDialogsInnerArgs): Promise<SequentialCursorFetcherResult<number>> {
@@ -816,6 +816,11 @@ export class AutonomousDialogListBase<T extends PossibleDialog = PossibleDialog>
       return index < prev ? index : prev;
     }, offsetIndex || Infinity);
 
+    // * the secret view drops its rows after the cursor is taken from the whole page: a page with none of them left
+    // * still moves on, instead of reading as the end of the list
+    const pageCount = result.dialogs.length;
+    result = {...result, dialogs: result.dialogs.filter((dialog) => !isDialogOutOfView(dialog))};
+
     const built = new Map<DialogKey, DeferredItem>();
     await Promise.all(result.dialogs.map(async(dialog) => {
       const key = this.getDialogKey(dialog as T);
@@ -853,7 +858,7 @@ export class AutonomousDialogListBase<T extends PossibleDialog = PossibleDialog>
 
     return {
       cursor: newOffsetIndex === Infinity ? undefined : newOffsetIndex,
-      count: result.dialogs.length,
+      count: pageCount,
       totalCount: this.sortedList.itemsLength() // Note that at some point we might add duplicates
     };
   }

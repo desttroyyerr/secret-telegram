@@ -24,6 +24,7 @@ import styles from '@components/passcodeLock/passcodeLockScreen.module.scss';
 import PasswordMonkeyTsx from '@components/passcodeLock/passwordMonkeyTsx';
 import SimplePopup from '@components/passcodeLock/simplePopup';
 import EncryptionKeyStore from '@lib/passcode/keyStore';
+import {bindManagersToSession} from '@lib/accounts/bindManagersToAccount';
 import {applySecretView, clearSecretMode, matchSecretCode, type SecretCodeKind} from '@lib/secretMode';
 import {canUseFaceId, unlockKeyWithFaceId} from '@lib/secretMode/faceId';
 
@@ -156,13 +157,17 @@ const PasscodeLockScreen: Component<{
     return true;
   };
 
-  // the lock screen stays over everything while the sessions end: nothing of the account is shown
-  const runPanic = async(kind: Exclude<SecretCodeKind, 'hidden'>) => {
-    const managers = rootScope.managers;
-    await managers.appAccountManager.resetAuthorizations().catch(() => {});
-    if(kind === 'wipe') {
-      await managers.appAccountManager.deleteAccount('').catch(() => {});
+  // * the lock screen stays over everything while the sessions end, and nothing is told here, whoever is looking:
+  // * whether the other sessions can be ended (in a session's first day they cannot) is shown beforehand, under the
+  // * codes in Settings. Failed or not, this device signs out
+  const runPanic = async(kind: Exclude<SecretCodeKind, 'hidden'>, cloudPassword?: string) => {
+    const {appAccountManager} = bindManagersToSession(rootScope.managers);
+    const deleted = kind === 'wipe' && await appAccountManager.deleteAccount('', cloudPassword).then(() => true, () => false);
+    cloudPassword = '';
+    if(!deleted) {
+      await appAccountManager.resetAuthorizations().catch(() => {});
     }
+
     clearSecretMode();
     apiManagerProxy.invokeVoid('forceLogout', undefined);
   };
@@ -206,7 +211,7 @@ const PasscodeLockScreen: Component<{
           await applySecretView(secret.encryptionKey, true);
           props.onUnlock();
         } else {
-          await runPanic(secret.kind);
+          await runPanic(secret.kind, secret.cloudPassword);
         }
       } else {
         attempts ++;

@@ -1,12 +1,12 @@
-import {createSignal, For, Show} from 'solid-js';
+import {createResource, createSignal, For, Show} from 'solid-js';
 import {usePasscodeActions} from '@lib/passcode/actions';
 import EncryptionKeyStore from '@lib/passcode/keyStore';
-import {hasSecretCode, matchSecretCode, removeSecretCode, setSecretCode, type SecretCodeKind} from '@lib/secretMode';
+import {hasSealedCloudPassword, hasSecretCode, matchSecretCode, removeSecretCode, setSecretCode, type SecretCodeKind} from '@lib/secretMode';
 import {disableFaceId, enrollFaceId, isFaceIdSupported} from '@lib/secretMode/faceId';
 import {getFaceIdRecord} from '@lib/secretMode';
 import {useHotReloadGuard} from '@lib/solidjs/hotReloadGuard';
 import Section from '@components/section';
-import type {AppPasscodeLockTab} from '@components/solidJsTabs';
+import type {AppPasscodeLockTab as AppPasscodeLockTabClass} from '@components/solidJsTabs';
 import {useSuperTab} from '@components/solidJsTabs/superTabProvider';
 import {toast} from '@components/toast';
 
@@ -14,7 +14,7 @@ const CODES: {kind: SecretCodeKind, icon: Icon, title: string, description: stri
   kind: 'hidden',
   icon: 'eyecross',
   title: 'Код скрытых чатов',
-  description: 'Открывает Telegram вместе со скрытыми чатами.'
+  description: 'Открывает только скрытые чаты.'
 }, {
   kind: 'logout',
   icon: 'logout',
@@ -25,14 +25,21 @@ const CODES: {kind: SecretCodeKind, icon: Icon, title: string, description: stri
   kind: 'wipe',
   icon: 'delete',
   title: 'Код удаления аккаунта',
-  description: 'Завершает все сеансы и удаляет аккаунт Telegram навсегда. С облачным паролем Telegram удалит его через неделю.',
+  description: 'Удаляет аккаунт Telegram навсегда и выходит отсюда. Спросит облачный пароль: без него Telegram удалит аккаунт только через неделю.',
   danger: true
 }];
+
+const formatDate = (timestamp: number) => new Date(timestamp * 1000).toLocaleString('ru-RU', {
+  day: 'numeric',
+  month: 'long',
+  hour: '2-digit',
+  minute: '2-digit'
+});
 
 const text = (value: string) => document.createTextNode(value);
 
 const SecretCodesSection = () => {
-  const [tab, {AppPasscodeEnterPasswordTab, AppPasscodeLockTab}] = useSuperTab<typeof AppPasscodeLockTab>();
+  const [tab, {AppPasscodeEnterPasswordTab, AppPasscodeLockTab}] = useSuperTab<typeof AppPasscodeLockTabClass>();
   const {isMyPasscode} = usePasscodeActions();
   const {Row, confirmationPopup} = useHotReloadGuard();
 
@@ -44,6 +51,52 @@ const SecretCodesSection = () => {
     if(await isMyPasscode(code)) return true;
     const match = await matchSecretCode(code);
     return !!match && match.kind !== kind;
+  };
+
+  const {appAccountManager} = tab.managers;
+  const [resetAvailableAt] = createResource(() => appAccountManager.getResetAuthorizationsAvailableAt().catch((): number => 0));
+
+  const getSubtitle = (kind: SecretCodeKind, description: string) => {
+    version();
+    if(!hasSecretCode(kind)) return description;
+    if(kind === 'hidden') return 'Задан';
+
+    const parts = ['Задан'];
+    if(kind === 'wipe') {
+      parts.push(hasSealedCloudPassword(kind) ? 'с облачным паролем' : 'без облачного пароля: удаление через неделю');
+    }
+
+    const availableAt = resetAvailableAt();
+    if(availableAt > Date.now() / 1000) {
+      parts.push(`другие сеансы завершит только с ${formatDate(availableAt)}, раньше Telegram не даёт`);
+    }
+
+    return parts.join(' · ');
+  };
+
+  const saveCode = async(kind: SecretCodeKind, code: string, otherTab: {slider: {sliceTabsUntilTab: (...args: any[]) => void}, close: () => void}, cloudPassword?: string) => {
+    await setSecretCode(kind, code, await EncryptionKeyStore.get(), cloudPassword);
+    setVersion((v) => v + 1);
+    otherTab.slider.sliceTabsUntilTab(AppPasscodeLockTab, otherTab);
+    otherTab.close();
+    toast('Код сохранён');
+  };
+
+  const askCloudPassword = (kind: SecretCodeKind, code: string) => {
+    tab.slider.createTab(AppPasscodeEnterPasswordTab)
+    .open({
+      onSubmit: async(cloudPassword, otherTab) => {
+        if(!(await appAccountManager.isCloudPasswordValid(cloudPassword))) {
+          toast('Неверный облачный пароль');
+          throw {};
+        }
+
+        await saveCode(kind, code, otherTab, cloudPassword);
+        code = cloudPassword = '';
+      },
+      buttonText: 'PasscodeLock.Next',
+      inputLabel: 'PleaseEnterCurrentPassword'
+    }, 'TwoStepVerification');
   };
 
   const askCode = (kind: SecretCodeKind) => {
@@ -59,12 +112,14 @@ const SecretCodesSection = () => {
         .open({
           onSubmit: async(second, otherTab) => {
             if(second !== first) throw {};
-            await setSecretCode(kind, second, await EncryptionKeyStore.get());
-            first = second = '';
-            setVersion((v) => v + 1);
-            otherTab.slider.sliceTabsUntilTab(AppPasscodeLockTab, otherTab);
-            otherTab.close();
-            toast('Код сохранён');
+            first = '';
+            if(kind === 'wipe' && await appAccountManager.hasCloudPassword()) {
+              askCloudPassword(kind, second);
+              return;
+            }
+
+            await saveCode(kind, second, otherTab);
+            second = '';
           },
           buttonText: 'PasscodeLock.SetPasscode',
           inputLabel: 'PasscodeLock.ReEnterPasscode'
@@ -127,7 +182,7 @@ const SecretCodesSection = () => {
           <Row clickable={() => onCodeClick(code.kind, code.title)}>
             <Row.Icon icon={code.icon} />
             <Row.Title>{code.title}</Row.Title>
-            <Row.Subtitle>{isSet(code.kind) ? 'Задан' : code.description}</Row.Subtitle>
+            <Row.Subtitle>{getSubtitle(code.kind, code.description)}</Row.Subtitle>
           </Row>
         )}
       </For>

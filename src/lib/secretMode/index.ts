@@ -7,17 +7,17 @@ import {exportEncryptionKey, importEncryptionKey} from '@lib/passcode/keyStore';
 import {deriveEncryptionKey, hashPasscode} from '@lib/passcode/utils';
 
 /**
- * hidden - opens the app with the hidden chats shown;
+ * hidden - opens the app with only the hidden chats shown;
  * logout - ends every other session, then this one;
- * wipe - ends every session and asks Telegram to delete the account.
+ * wipe - deletes the account, then ends every session left.
  * Each code holds its own copy of the passcode's storage key, sealed under the code, so any of them can unlock the
  * encrypted storage without the main passcode. They are bound to that key: a new main passcode drops them.
  */
 export type SecretCodeKind = 'hidden' | 'logout' | 'wipe';
 export const SECRET_CODE_KINDS: SecretCodeKind[] = ['hidden', 'logout', 'wipe'];
 
-type StoredCode = {vs: string, vh: string, ws: string, iv: string, wk: string};
 type SealedData = {iv: string, data: string};
+type StoredCode = {vs: string, vh: string, ws: string, iv: string, wk: string, pw?: SealedData};
 type Stored = {
   codes?: Partial<Record<SecretCodeKind, StoredCode>>,
   hidden?: SealedData,
@@ -82,6 +82,12 @@ export function isPeerHiddenNow(peerId: PeerId) {
   return !showHidden && hidden.has(peerId);
 }
 
+/** The main code shows every chat but the hidden ones, the hidden chats' code only the hidden ones */
+export function isPeerOutOfView(peerId: PeerId) {
+  const {showHidden, hidden} = state();
+  return showHidden !== hidden.has(peerId);
+}
+
 export function isPeerHidden(peerId: PeerId) {
   return state().hidden.has(peerId);
 }
@@ -94,17 +100,27 @@ export function hasSecretCode(kind: SecretCodeKind) {
   return !!read().codes?.[kind];
 }
 
-export async function setSecretCode(kind: SecretCodeKind, code: string, encryptionKey: CryptoKey) {
+/**
+ * The wipe code may keep the cloud password, sealed under the code like the storage key: deleting an account that
+ * has one takes the password, and without it Telegram only queues the deletion for a week
+ */
+export async function setSecretCode(kind: SecretCodeKind, code: string, encryptionKey: CryptoKey, cloudPassword?: string) {
   const vs = crypto.getRandomValues(new Uint8Array(SALT_LENGTH));
   const ws = crypto.getRandomValues(new Uint8Array(SALT_LENGTH));
   const vh = await hashPasscode(code, vs);
   const wrapKey = await deriveEncryptionKey(code, ws);
   code = '';
   const sealed = await seal(wrapKey, await exportEncryptionKey(encryptionKey));
+  const pw = cloudPassword ? await seal(wrapKey, new TextEncoder().encode(cloudPassword)) : undefined;
+  cloudPassword = '';
 
   const stored = read();
-  (stored.codes ??= {})[kind] = {vs: b64(vs), vh: b64(vh), ws: b64(ws), iv: sealed.iv, wk: sealed.data};
+  (stored.codes ??= {})[kind] = {vs: b64(vs), vh: b64(vh), ws: b64(ws), iv: sealed.iv, wk: sealed.data, pw};
   write(stored);
+}
+
+export function hasSealedCloudPassword(kind: SecretCodeKind) {
+  return !!read().codes?.[kind]?.pw;
 }
 
 export function removeSecretCode(kind: SecretCodeKind) {
@@ -114,7 +130,7 @@ export function removeSecretCode(kind: SecretCodeKind) {
 }
 
 /** Every stored code is checked, whichever matches, so the time taken does not tell which one it was */
-export async function matchSecretCode(code: string): Promise<{kind: SecretCodeKind, encryptionKey: CryptoKey}> {
+export async function matchSecretCode(code: string): Promise<{kind: SecretCodeKind, encryptionKey: CryptoKey, cloudPassword?: string}> {
   const codes = read().codes || {};
   let matched: SecretCodeKind;
   for(const kind of SECRET_CODE_KINDS) {
@@ -132,7 +148,8 @@ export async function matchSecretCode(code: string): Promise<{kind: SecretCodeKi
   const wrapKey = await deriveEncryptionKey(code, unb64(stored.ws));
   code = '';
   const keyBytes = await unseal(wrapKey, {iv: stored.iv, data: stored.wk});
-  return {kind: matched, encryptionKey: await importEncryptionKey(keyBytes)};
+  const cloudPassword = stored.pw ? new TextDecoder().decode(await unseal(wrapKey, stored.pw)) : undefined;
+  return {kind: matched, encryptionKey: await importEncryptionKey(keyBytes), cloudPassword};
 }
 
 async function loadHidden(encryptionKey: CryptoKey) {
@@ -182,7 +199,7 @@ export function clearSecretMode() {
   try {
     localStorage.removeItem(STORAGE_KEY);
   } catch{}
-  setState({showHidden: false, hidden: new Set()});
+  setState({showHidden: false, hidden: new Set<PeerId>()});
   notify();
 }
 
@@ -199,8 +216,7 @@ export function saveFaceIdRecord(record: Stored['faceId']) {
 
 export {seal as sealBytes, unseal as unsealBytes, b64, unb64};
 
-export function withoutHiddenDialogs<R extends {dialogs: any[]}>(result: R): R {
-  const {showHidden, hidden} = state();
-  if(showHidden || !hidden.size || !result?.dialogs) return result;
-  return {...result, dialogs: result.dialogs.filter((dialog) => !hidden.has(dialog.peerId))};
+/** Chat-list rows only: topics, saved dialogs and monoforum threads carry their chat's peerId too */
+export function isDialogOutOfView(dialog: {_?: string, peerId?: PeerId}) {
+  return dialog?._ === 'dialog' && isPeerOutOfView(dialog.peerId);
 }

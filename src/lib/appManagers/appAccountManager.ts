@@ -598,7 +598,46 @@ export default class AppAccountManager extends AppManager {
     return this.changeAuthorizationSettings(hash, {confirmed: true});
   }
 
-  public deleteAccount(reason: string) {
-    return this.apiManager.invokeApi('account.deleteAccount', {reason});
+  /**
+   * With the cloud password the account goes at once; without it an account that has one is only queued for
+   * deletion a week later (2FA_CONFIRM_WAIT_*), which a sign-in in that week calls off
+   */
+  public async deleteAccount(reason: string, cloudPassword?: string) {
+    let password: InputCheckPasswordSRP;
+    if(cloudPassword) {
+      const state = await this.passwordManager.getState();
+      if(state.pFlags.has_password) {
+        password = await this.passwordManager.getInputCheckPassword(cloudPassword, state);
+      }
+    }
+
+    return this.apiManager.invokeApi('account.deleteAccount', {reason, password});
+  }
+
+  public async hasCloudPassword() {
+    return !!(await this.passwordManager.getState()).pFlags.has_password;
+  }
+
+  /** Checks the cloud password without signing anything in: getPasswordSettings refuses a wrong one */
+  public async isCloudPasswordValid(cloudPassword: string) {
+    const state = await this.passwordManager.getState();
+    if(!state.pFlags.has_password) return false;
+    const password = await this.passwordManager.getInputCheckPassword(cloudPassword, state);
+    try {
+      await this.apiManager.invokeApi('account.getPasswordSettings', {password});
+      return true;
+    } catch(err) {
+      if((err as ApiError)?.type === 'PASSWORD_HASH_INVALID') return false;
+      throw err;
+    }
+  }
+
+  /** When this session can end the others: Telegram refuses it (FRESH_RESET_AUTHORISATION_FORBIDDEN) for its first day */
+  public async getResetAuthorizationsAvailableAt() {
+    if(!this.currentAuthorizationDate) {
+      await this.getAuthorizations().catch(noop);
+    }
+
+    return this.currentAuthorizationDate ? this.currentAuthorizationDate + FRESH_AUTHORIZATION_PERIOD : 0;
   }
 }

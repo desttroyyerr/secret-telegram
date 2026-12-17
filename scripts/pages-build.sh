@@ -4,6 +4,11 @@
 # without the previous bundle's top-level scripts and pages
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# .env carries no api keys: they come from the host's build variables (my.telegram.org's own for this app)
+if [ -z "${VITE_API_ID:-}" ] || [ -z "${VITE_API_HASH:-}" ]; then
+  echo 'VITE_API_ID / VITE_API_HASH are not set in the build environment' >&2
+  exit 1
+fi
 pnpm install --frozen-lockfile
 pnpm run generate-changelog || true
 pnpm exec vite build
