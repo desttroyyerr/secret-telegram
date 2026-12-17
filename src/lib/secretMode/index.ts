@@ -88,6 +88,10 @@ export function isPeerOutOfView(peerId: PeerId) {
   return showHidden !== hidden.has(peerId);
 }
 
+export function getHiddenPeerIds(): ReadonlySet<PeerId> {
+  return state().hidden;
+}
+
 export function isPeerHidden(peerId: PeerId) {
   return state().hidden.has(peerId);
 }

@@ -29,9 +29,24 @@
   padding: 16px 24px;
   border-radius: 20px;
 
-  background-color: color-mix(in srgb, var(--surface-color) 80%, transparent);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  // * the wallpaper shows through as it is: no tint and no blur, only a hairline edge; the text is light over it
+  --primary-text-color: #fff;
+  --secondary-text-color: rgba(255, 255, 255, .78);
+  color: #fff;
+  background-color: transparent;
+  border: 1px solid rgba(255, 255, 255, .22);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .55);
+
+  :global(.input-field-input) {
+    color: #fff;
+    background-color: rgba(0, 0, 0, .22);
+    border-color: transparent;
+  }
+
+  :global(.input-field-label) {
+    color: rgba(255, 255, 255, .78);
+    background-color: transparent;
+  }
 
   @include respond-to(handhelds) {
     width: calc(100% - 2rem);

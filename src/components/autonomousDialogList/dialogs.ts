@@ -1,5 +1,5 @@
 import {createEffect, createRoot, untrack} from 'solid-js';
-import {isPeerOutOfView} from '@lib/secretMode';
+import {getHiddenPeerIds, isPeerOutOfView, isShowingHidden} from '@lib/secretMode';
 import {Dialog} from '@appManagers/appMessagesManager';
 import {FOLDER_ID_ALL, FOLDER_ID_ARCHIVE, REAL_FOLDERS} from '@appManagers/constants';
 import getLinkedCommunityId from '@appManagers/utils/communities/getLinkedCommunityId';
@@ -480,7 +480,30 @@ export class AutonomousDialogList extends AutonomousDialogListBase<Dialog> {
     return !this.isUnreadOnly || !!this.keptPeerIds?.has(dialog.peerId);
   }
 
+  /**
+   * The hidden chats' view asks for its few chats by peer: paging the whole chat list for them takes a server request
+   * per page, the whole list long. Folders but All Chats and Archive have none of them here
+   */
+  private async fetchHiddenDialogs(managers: ReadingManagers, offsetIndex: number) {
+    if(offsetIndex || !REAL_FOLDERS.has(this.filterId)) {
+      return {dialogs: [] as Dialog[], count: 0, isEnd: true};
+    }
+
+    const dialogs = (await Promise.all([...getHiddenPeerIds()].map(async(peerId) => {
+      return (await managers.appMessagesManager.getDialogOnly(peerId)) ||
+        (await managers.appMessagesManager.reloadConversation(peerId).catch((): Dialog => undefined));
+    })))
+    .filter((dialog) => dialog && (dialog.folder_id === FOLDER_ID_ARCHIVE) === (this.filterId === FOLDER_ID_ARCHIVE))
+    .sort((a, b) => getDialogIndex(b, this.indexKey) - getDialogIndex(a, this.indexKey));
+
+    return {dialogs, count: dialogs.length, isEnd: true};
+  }
+
   protected async dialogsFetcher(managers: ReadingManagers, offsetIndex: number, limit: number, forceLocal?: boolean) {
+    if(isShowingHidden()) {
+      return this.fetchHiddenDialogs(managers, offsetIndex);
+    }
+
     if(!this.isUnreadOnly) {
       return super.dialogsFetcher(managers, offsetIndex, limit, forceLocal);
     }

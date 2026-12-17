@@ -172,7 +172,7 @@ const PasscodeLockScreen: Component<{
     apiManagerProxy.invokeVoid('forceLogout', undefined);
   };
 
-  const onFaceId = async() => {
+  const onFaceId = async(auto?: boolean) => {
     if(isSubmiting) return;
     isSubmiting = true;
     try {
@@ -182,13 +182,32 @@ const PasscodeLockScreen: Component<{
       await applySecretView(key, false);
       props.onUnlock();
     } catch{
-      store.isError = true;
+      // * a scan asked for by itself and turned down (or refused by the browser for want of a tap) leaves the button
+      if(!auto) store.isError = true;
     } finally {
       isSubmiting = false;
     }
   };
 
   const [faceIdAvailable] = createResource(() => canUseFaceId());
+
+  // * the app opening asks for the face at once; a lock from the lock icon is the user's own and waits for the button.
+  // * A page in the background can not ask: the scan waits until it is seen
+  let autoFaceIdAsked = false;
+  createEffect(() => {
+    if(!faceIdAvailable() || props.fromLockIcon || autoFaceIdAsked) return;
+    autoFaceIdAsked = true;
+    const doc = container.ownerDocument;
+    const ask = () => {
+      if(doc.visibilityState !== 'visible') return;
+      doc.removeEventListener('visibilitychange', ask);
+      void onFaceId(true);
+    };
+
+    doc.addEventListener('visibilitychange', ask);
+    onCleanup(() => doc.removeEventListener('visibilitychange', ask));
+    ask();
+  });
 
   let isSubmiting = false;
   const onSubmit = async(e?: Event) => {
@@ -279,7 +298,7 @@ const PasscodeLockScreen: Component<{
           <button
             type="button"
             class={`btn-primary btn-transparent btn-large ${styles.SubmitButton}`}
-            onClick={onFaceId}
+            onClick={() => void onFaceId()}
           >
             Face ID
           </button>
